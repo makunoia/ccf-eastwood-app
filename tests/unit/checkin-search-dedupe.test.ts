@@ -258,9 +258,8 @@ describe("checkin-board – walk-in link", () => {
   it("stands auto-assign down whenever the kiosk is going to ask", () => {
     // The other half of the same rule: config wins, so auto-assign is what steps
     // aside. Without this the two race and the picker can never render.
-    expect(board).toContain(
-      "occurrenceId !== null && autoAssignBreakout && !offerBreakoutPicker"
-    )
+    // One-time events have no occurrence, but need the same guard and assignment.
+    expect(board).toContain("if (autoAssignBreakout && !offerBreakoutPicker)")
   })
 })
 
