@@ -2248,7 +2248,15 @@ export async function createHouseholdRegistration(
           await assertSessionTarget(tx, eventId, householdOccurrenceId)
         }
         const held = await tx.eventRegistrant.findFirst({ where: { eventId, ...(personRef.memberId ? { memberId: personRef.memberId } : { guestId: personRef.guestId }) }, select: { id: true } })
-        const registration = held ?? existingRegistrant ?? await tx.eventRegistrant.create({ data: { eventId, memberId: personRef.memberId ?? null, guestId: personRef.guestId ?? null }, select: { id: true } })
+        const registration = held ?? existingRegistrant ?? await tx.eventRegistrant.create({
+          data: {
+            eventId,
+            memberId: personRef.memberId ?? null,
+            guestId: personRef.guestId ?? null,
+            registrationSource: walkIn ? "WalkIn" : "PreRegistration",
+          },
+          select: { id: true },
+        })
         if (householdOccurrenceId) {
           const key = { occurrenceId: householdOccurrenceId, registrantId: registration.id }
           await tx.sessionRegistration.upsert({ where: { occurrenceId_registrantId: key }, create: key, update: {} })
@@ -2663,6 +2671,7 @@ export async function addHouseholdMemberAtCheckin(
             eventId,
             memberId: personRef.memberId ?? null,
             guestId: personRef.guestId ?? null,
+            registrationSource: "WalkIn",
           },
           select: { id: true },
         })

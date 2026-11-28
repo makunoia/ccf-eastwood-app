@@ -21,6 +21,7 @@ export async function getEventRegistrants(
   genderFilter: string,
   ageRangeFilter: string,
   meetingPreferenceFilter: string,
+  registrationSourceFilter = "",
 ) {
   const event = await db.event.findUnique({
     where: { id },
@@ -43,6 +44,7 @@ export async function getEventRegistrants(
           mobileNumber: true,
           isPaid: true,
           paymentReference: true,
+          registrationSource: true,
           attendedAt: true,
           occurrenceAttendances: { select: { id: true } },
           createdAt: true,
@@ -83,6 +85,14 @@ export async function getEventRegistrants(
     registrants = registrants.filter((r) => r.attendedAt !== null || r.occurrenceAttendances.length > 0)
   } else if (attendanceFilter === "not-attended") {
     registrants = registrants.filter((r) => r.attendedAt === null && r.occurrenceAttendances.length === 0)
+  }
+
+  if (event.type === "OneTime") {
+    if (registrationSourceFilter === "pre-registered") {
+      registrants = registrants.filter((r) => r.registrationSource === "PreRegistration")
+    } else if (registrationSourceFilter === "walk-in") {
+      registrants = registrants.filter((r) => r.registrationSource === "WalkIn")
+    }
   }
 
   const profileValue = (r: (typeof registrants)[number], key: "lifeStageId" | "gender" | "ageRangeBucketId" | "meetingPreference") =>
@@ -150,10 +160,11 @@ export default async function RegistrantsPage({
   const genderFilter = (sp.gender as string) || ""
   const ageRangeFilter = (sp.ageRange as string) || ""
   const meetingPreferenceFilter = (sp.meetingPreference as string) || ""
+  const registrationSourceFilter = (sp.source as string) || ""
 
   const [session, event, registerConfig, lifeStages, ageRanges] = await Promise.all([
     auth(),
-    getEventRegistrants(id, search, typeFilter, paymentFilter, attendanceFilter, lifeStageFilter, genderFilter, ageRangeFilter, meetingPreferenceFilter),
+    getEventRegistrants(id, search, typeFilter, paymentFilter, attendanceFilter, lifeStageFilter, genderFilter, ageRangeFilter, meetingPreferenceFilter, registrationSourceFilter),
     getEffectiveFormConfig(id, "Register"),
     db.lifeStage.findMany({ orderBy: { order: "asc" }, select: { id: true, name: true } }),
     db.ageRangeBucket.findMany({ orderBy: { order: "asc" }, select: { id: true, label: true } }),
@@ -188,6 +199,7 @@ export default async function RegistrantsPage({
         genderFilter={genderFilter}
         ageRangeFilter={ageRangeFilter}
         meetingPreferenceFilter={meetingPreferenceFilter}
+        registrationSourceFilter={registrationSourceFilter}
         lifeStages={lifeStages}
         ageRanges={ageRanges}
         registrants={event.registrants.map((r) => ({

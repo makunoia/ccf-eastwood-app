@@ -44,6 +44,14 @@ enum EventType {
   Recurring
 }
 
+// How a person first entered an event's registrant roster. A pre-registered
+// person who later checks in through the walk-in surface keeps PreRegistration;
+// WalkIn means the registrant row itself was created at the door.
+enum EventRegistrationSource {
+  PreRegistration
+  WalkIn
+}
+
 enum RecurrenceFrequency {
   Weekly
   Biweekly
@@ -1014,6 +1022,8 @@ model EventRegistrant {
   // form (analytics only — the registrant is still fully owned by its event).
   registrationClusterId String?
   registrationCluster   EventCluster? @relation(fields: [registrationClusterId], references: [id], onDelete: SetNull)
+
+  registrationSource EventRegistrationSource @default(PreRegistration)
 
   isPaid           Boolean   @default(false)
   paymentReference String?

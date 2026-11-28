@@ -1033,6 +1033,7 @@ export async function completeEventRegistration(opts: {
       data: {
         eventId,
         ...("memberId" in person ? { memberId: person.memberId } : { guestId: person.guestId, nickname: person.nickname }),
+        registrationSource: walkIn ? "WalkIn" : "PreRegistration",
         dietaryPreference: data.dietaryPreference ?? null, dietaryOther: data.dietaryOther,
         paymentReference: data.paymentReference,
         customResponses: data.customResponses.length ? data.customResponses : undefined,

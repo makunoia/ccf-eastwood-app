@@ -23,6 +23,7 @@ const {
   markCheckinAttendance,
   saveCheckinMatchingProfile,
   getRegistrantBreakoutGroupName,
+  autoAssignRegistrantToBreakout,
   lookupClusterCheckin,
   checkInToCluster,
 } = vi.hoisted(() => ({
@@ -31,6 +32,7 @@ const {
   markCheckinAttendance: vi.fn(),
   saveCheckinMatchingProfile: vi.fn(),
   getRegistrantBreakoutGroupName: vi.fn(),
+  autoAssignRegistrantToBreakout: vi.fn(),
   lookupClusterCheckin: vi.fn(),
   checkInToCluster: vi.fn(),
 }))
@@ -47,7 +49,7 @@ vi.mock("@/app/(dashboard)/events/actions", () => ({
   saveCheckinClaimedGroup: vi.fn(),
 }))
 vi.mock("@/app/(dashboard)/events/breakout-actions", () => ({
-  autoAssignRegistrantToBreakout: vi.fn(),
+  autoAssignRegistrantToBreakout,
   getRegistrantBreakoutGroupName,
 }))
 vi.mock("@/app/(dashboard)/guests/actions", () => ({
@@ -79,6 +81,7 @@ beforeEach(() => {
   markCheckinAttendance.mockResolvedValue({ success: true, data: null })
   getRegistrantBreakoutGroupName.mockReset()
   getRegistrantBreakoutGroupName.mockResolvedValue(null)
+  autoAssignRegistrantToBreakout.mockReset()
   lookupClusterCheckin.mockReset()
   checkInToCluster.mockReset()
 })
@@ -124,6 +127,15 @@ async function checkInOnEventBoard() {
 }
 
 describe("event check-in board — after checking someone in", () => {
+  it("auto-assigns a one-time attendee when the picker is off", async () => {
+    lookupCheckinRegistrant.mockResolvedValue({ success: true, data: MATCHED_PERSON })
+    render(<CheckinBoard eventId="e1" occurrenceId={null} autoAssignBreakout />)
+    fireEvent.change(screen.getByLabelText("Mobile number"), { target: { value: "+63 917 111 2222" } })
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Find my registration" })) })
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Yes, check me in" })) })
+    expect(autoAssignRegistrantToBreakout).toHaveBeenCalledWith("r1", "e1", "event", null)
+  })
+
   it("holds the success screen instead of clearing itself on a timer", async () => {
     await checkInOnEventBoard()
 

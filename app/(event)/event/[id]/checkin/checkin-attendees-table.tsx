@@ -7,6 +7,9 @@ import { Badge } from "@/components/ui/badge"
 import { DataTable } from "@/components/ui/data-table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { CheckinAttendeeRow } from "@/lib/checkin-stats"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Button } from "@/components/ui/button"
+import { downloadCSV } from "@/lib/csv-export"
 
 type TypeFilter = "all" | "member" | "guest" | "volunteer"
 
@@ -31,7 +34,9 @@ function TypeBadge({ a }: { a: CheckinAttendeeRow }) {
   return <Badge variant="outline">Guest</Badge>
 }
 
-function buildColumns(eventId: string): ColumnDef<CheckinAttendeeRow>[] {
+type Attendee = CheckinAttendeeRow & { registrationSource: "PreRegistration" | "WalkIn" | null; groups: { id: string; name: string }[] }
+
+function buildColumns(eventId: string): ColumnDef<Attendee>[] {
   return [
     {
       accessorKey: "name",
@@ -61,6 +66,13 @@ function buildColumns(eventId: string): ColumnDef<CheckinAttendeeRow>[] {
       cell: ({ row }) => <TypeBadge a={row.original} />,
     },
     {
+      id: "breakout",
+      header: "Breakout group",
+      accessorFn: (row) => row.groups.map((group) => group.name).join(", "),
+      meta: { label: "Breakout group", width: "name" },
+      cell: ({ row }) => row.original.groups.map((group) => group.name).join(", ") || "—",
+    },
+    {
       accessorKey: "checkedInAtFormatted",
       header: "Checked in at",
       meta: { label: "Checked in at", width: "date" },
@@ -74,11 +86,16 @@ function buildColumns(eventId: string): ColumnDef<CheckinAttendeeRow>[] {
 export function CheckinAttendeesTable({
   eventId,
   attendees,
+  breakoutGroups,
+  canExport,
 }: {
   eventId: string
-  attendees: CheckinAttendeeRow[]
+  attendees: Attendee[]
+  breakoutGroups: { id: string; name: string }[]
+  canExport: boolean
 }) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all")
+  const [groupFilter, setGroupFilter] = useState("all")
   const columns = useMemo(() => buildColumns(eventId), [eventId])
 
   const filtered = useMemo(
@@ -87,9 +104,10 @@ export function CheckinAttendeesTable({
         if (typeFilter === "member" && (!a.isMember || a.isVolunteer)) return false
         if (typeFilter === "guest" && (a.isMember || a.isVolunteer)) return false
         if (typeFilter === "volunteer" && !a.isVolunteer) return false
+        if (groupFilter !== "all" && !a.groups.some((group) => group.id === groupFilter)) return false
         return true
       }),
-    [attendees, typeFilter],
+    [attendees, typeFilter, groupFilter],
   )
 
   return (
@@ -114,6 +132,11 @@ export function CheckinAttendeesTable({
             Volunteers
           </ToggleGroupItem>
         </ToggleGroup>
+        {breakoutGroups.length > 0 && <Select value={groupFilter} onValueChange={setGroupFilter}>
+          <SelectTrigger className="mt-2 w-full sm:w-52" aria-label="Filter by breakout group"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="all">All breakout groups</SelectItem>{breakoutGroups.map((group) => <SelectItem key={group.id} value={group.id}>{group.name}</SelectItem>)}</SelectContent>
+        </Select>}
+        {canExport && <Button variant="outline" className="mt-2" onClick={() => downloadCSV("check-in-attendees", ["Name", "Type", "Status", "Registration source", "Breakout group", "Checked in at"], filtered.map((a) => [a.name, a.isVolunteer ? "Volunteer" : a.isMember ? "Member" : "Guest", a.isReturner ? "Returning" : "New", a.registrationSource === "WalkIn" ? "Walk-in" : a.registrationSource === "PreRegistration" ? "Pre-registered" : "", a.groups.map((group) => group.name).join(", "), a.checkedInAtFormatted]))}>Export shown attendees</Button>}
       </div>
 
       {attendees.length === 0 ? (
@@ -136,6 +159,7 @@ export function CheckinAttendeesTable({
                   </Link>
                   <div className="mt-1 flex flex-wrap gap-1">
                     <TypeBadge a={a} />
+                    {a.groups.map((group) => <Badge key={group.id} variant="outline">{group.name}</Badge>)}
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">

@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
+import { cache } from "react"
 import { db } from "@/lib/db"
 import { ministryLabel } from "@/lib/events/ministry-label"
-import { getEventName } from "@/lib/metadata"
 import { RegistrationForm } from "./registration-form"
 import { fetchBreakoutAvailability } from "@/lib/breakout-suggestion-server"
 import { resolveBreakoutNotice, withoutOccupancy } from "@/lib/breakout-suggestion"
@@ -18,44 +18,70 @@ import { isWithinRegistrationWindow } from "@/lib/events/registration-window"
 import { registrationSessionTargets } from "@/lib/events/session-registration"
 import { getEventCustomSteps } from "@/lib/forms/custom-steps-server"
 
-async function getEvent(id: string) {
-  const event = await db.event.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      name: true,
-      type: true,
-      startDate: true,
-      endDate: true,
-      price: true,
-      allMinistries: true,
-      registrationStart: true,
-      registrationEnd: true,
-      useMinistryBrand: true,
-      brandMinistryId: true,
-      logoUrl: true,
-      themeColorPrimary: true,
-      autoAssignBreakout: true,
-      registrationPageTitle: true,
-      registrationPageDescription: true,
-      registrationPageBannerUrl: true,
-      ministries: {
-        select: {
-          ministry: {
-            select: {
-              id: true,
-              name: true,
-              logoUrl: true,
-              themeColorPrimary: true,
-              lifeStageId: true,
+const getRegistrationPageData = cache(async (id: string) => {
+  const [event, formConfig] = await Promise.all([
+    db.event.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        startDate: true,
+        endDate: true,
+        price: true,
+        allMinistries: true,
+        registrationStart: true,
+        registrationEnd: true,
+        useMinistryBrand: true,
+        brandMinistryId: true,
+        logoUrl: true,
+        themeColorPrimary: true,
+        autoAssignBreakout: true,
+        registrationPageTitle: true,
+        registrationPageDescription: true,
+        registrationPageBannerUrl: true,
+        ministries: {
+          select: {
+            ministry: {
+              select: {
+                id: true,
+                name: true,
+                logoUrl: true,
+                themeColorPrimary: true,
+                lifeStageId: true,
+              },
             },
           },
         },
       },
-    },
+    }),
+    getFormConfig("EventRegistration", id),
+  ])
+  if (!event) return null
+
+  const ministryNames = ministryLabel(
+    event.allMinistries,
+    event.ministries.map((em) => em.ministry.name)
+  )
+  const dateLabel = event.startDate.toLocaleDateString("en-PH", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
   })
-  return event ?? null
-}
+  const brand = resolveEventBrand(event)
+  const theme = resolveFormTheme(formConfig, {
+    title: event.registrationPageTitle || `${event.name} Registration`,
+    description:
+      event.registrationPageDescription ||
+      [ministryNames, event.type !== "Recurring" ? dateLabel : ""].filter(Boolean).join(" · "),
+    logoUrl: brand.logoUrl,
+    bannerUrl: event.registrationPageBannerUrl ?? null,
+    primaryColor: brand.primaryColor,
+  })
+
+  return { event, formConfig, theme }
+})
 
 export async function generateMetadata({
   params,
@@ -63,8 +89,30 @@ export async function generateMetadata({
   params: Promise<{ id: string }>
 }): Promise<Metadata> {
   const { id } = await params
-  const name = await getEventName(id)
-  return { title: { absolute: name ? `Register · ${name}` : "Register" } }
+  const data = await getRegistrationPageData(id)
+  if (!data) return { title: { absolute: "Register" } }
+
+  const title = data.theme.title || `${data.event.name} Registration`
+  const description = data.theme.description || undefined
+  const previewImage = data.theme.bannerUrl || data.theme.logoUrl || undefined
+  const images = previewImage ? [{ url: previewImage, alt: data.event.name }] : undefined
+
+  return {
+    title: { absolute: title },
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      images,
+    },
+    twitter: {
+      card: previewImage ? "summary_large_image" : "summary",
+      title,
+      description,
+      images: previewImage ? [previewImage] : undefined,
+    },
+  }
 }
 
 export default async function RegisterPage({
@@ -87,10 +135,10 @@ export default async function RegisterPage({
     redirect(`/events/${id}/walk-in${query}`)
   }
 
-  const event = await getEvent(id)
-  if (!event) notFound()
+  const pageData = await getRegistrationPageData(id)
+  if (!pageData) notFound()
+  const { event, formConfig, theme } = pageData
 
-  const formConfig = await getFormConfig("EventRegistration", id)
   // Open only when the manual toggle is on AND we're inside the event's
   // Opens/Closes window. Neither gate touches walk-in any more — that form owns
   // its own switch, so pre-registration can close the night before while the door
@@ -153,30 +201,6 @@ export default async function RegisterPage({
     offerPicker: offerBreakoutPicker,
     candidateCount: breakoutCandidates.length,
     totalGroups: breakoutTotalGroups,
-  })
-
-  const brand = resolveEventBrand(event)
-  const ministryNames = ministryLabel(
-    event.allMinistries,
-    event.ministries.map((em) => em.ministry.name)
-  )
-  const dateLabel = event.startDate.toLocaleDateString("en-PH", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  })
-
-  // EventRegistration uses its dedicated columns for the page theme; FormConfig
-  // overrides (which are unused for this key) fall through to these defaults.
-  const theme = resolveFormTheme(formConfig, {
-    title: event.registrationPageTitle || `${event.name} Registration`,
-    description:
-      event.registrationPageDescription ||
-      [ministryNames, event.type !== "Recurring" ? dateLabel : ""].filter(Boolean).join(" · "),
-    logoUrl: brand.logoUrl,
-    bannerUrl: event.registrationPageBannerUrl ?? null,
-    primaryColor: brand.primaryColor,
   })
 
   const hasBg = !!(theme.bannerUrl || theme.primaryColor)
