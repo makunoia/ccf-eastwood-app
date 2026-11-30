@@ -68,7 +68,7 @@ export function buildCatchMechAttendance(
       oneTime,
       sessionsAttended,
       returnCount: oneTime ? 0 : Math.max(sessionsAttended - 1, 0),
-      attendanceRate: !oneTime && window.length ? window.filter((occurrence) => visits.has(occurrence.id)).length / window.length : null,
+      attendanceRate: !oneTime && window.length >= 3 ? window.filter((occurrence) => visits.has(occurrence.id)).length / window.length : null,
       signedUpAt: signup.toISOString(),
       lastAttendedAt: oneTime ? oneTimeDates.sort().at(-1) ?? null : [...visits.values()].sort().at(-1) ?? null,
     }

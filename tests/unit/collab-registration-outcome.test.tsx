@@ -98,6 +98,42 @@ function outcome(status: string, extra: Record<string, unknown> = {}) {
 }
 
 describe("the collapsed collab outcome card", () => {
+  it("shows only the session for the selected ministry", async () => {
+    render(<RegistrationForm cluster={DAY} eventName={DAY.name} sessionTargets={[
+      { eventId: "e1", occurrenceId: "s1", label: "Youth Session · Sunday" },
+      { eventId: "e2", occurrenceId: "s2", label: "Singles Session · Sunday" },
+    ]} />)
+    expect(screen.queryByText("Youth Session")).toBeNull()
+    expect(screen.queryByText("Singles Session")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Start a new registration" }))
+    fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Maria" } })
+    fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Cruz" } })
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
+    fireEvent.click(await screen.findByRole("radio", { name: /Youth/ }))
+    expect(screen.getByText("Youth Session")).toBeDefined()
+    expect(screen.queryByText("Singles Session")).toBeNull()
+    fireEvent.click(screen.getByRole("radio", { name: /Singles/ }))
+    expect(screen.queryByText("Youth Session")).toBeNull()
+    expect(screen.getByText("Singles Session")).toBeDefined()
+  })
+  it("shows sessions only for checked events on a parallel day", async () => {
+    const day = { ...DAY, kind: "Parallel" as const }
+    render(<RegistrationForm cluster={day} eventName={day.name} sessionTargets={[
+      { eventId: "e1", occurrenceId: "s1", label: "Youth Session · Sunday" },
+      { eventId: "e2", occurrenceId: "s2", label: "Singles Session · Sunday" },
+    ]} />)
+    fireEvent.click(screen.getByRole("button", { name: "Start a new registration" }))
+    fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Maria" } })
+    fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Cruz" } })
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Youth Night/ }))
+    expect(screen.getByText("Youth Session")).toBeDefined()
+    expect(screen.queryByText("Singles Session")).toBeNull()
+    fireEvent.click(screen.getByRole("checkbox", { name: /Singles Connect/ }))
+    expect(screen.getByText("Singles Session")).toBeDefined()
+    fireEvent.click(screen.getByRole("checkbox", { name: /Youth Night/ }))
+    expect(screen.queryByText("Youth Session")).toBeNull()
+  })
   it("welcomes a volunteer instead of reporting a failure", async () => {
     outcome("volunteer")
     renderDay()

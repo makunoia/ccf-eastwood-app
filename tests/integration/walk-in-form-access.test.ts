@@ -23,7 +23,7 @@ import { updateEventCluster } from "@/app/(dashboard)/events/cluster-actions"
 
 async function seedEvent(
   name: string,
-  type: "OneTime" | "MultiDay" | "Recurring" = "Recurring"
+  type: "OneTime" | "MultiDay" | "Recurring" = "MultiDay"
 ) {
   return db.event.create({
     data: {

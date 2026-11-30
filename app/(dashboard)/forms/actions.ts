@@ -55,6 +55,12 @@ async function canEditForm(key: FormKey, eventId: string | null): Promise<boolea
   return canWrite(session, "Forms")
 }
 
+async function registrationNeedsSession(key: FormKey, eventId: string | null, isOpen: boolean | undefined) {
+  if (key !== "EventRegistration" || !eventId || !isOpen) return false
+  const event = await db.event.findUnique({ where: { id: eventId }, select: { type: true, _count: { select: { occurrences: true } } } })
+  return event?.type === "Recurring" && event._count.occurrences === 0
+}
+
 export async function saveFormConfig(
   key: FormKey,
   eventId: string | null,
@@ -77,6 +83,7 @@ export async function saveFormConfig(
   }
 
   try {
+    if (await registrationNeedsSession(key, eventId, isOpen)) return { success: false, error: "Create a session before opening the registration form." }
     await db.formConfig.upsert({
       where: { scopeKey: scopeKeyFor(key, eventId) },
       create: { scopeKey: scopeKeyFor(key, eventId), key, eventId, ...data },
@@ -96,6 +103,7 @@ export async function setFormOpen(
 ): Promise<ActionResult> {
   if (!(await canEditForm(key, eventId))) return { success: false, error: "Unauthorized." }
   try {
+    if (await registrationNeedsSession(key, eventId, isOpen)) return { success: false, error: "Create a session before opening the registration form." }
     await db.formConfig.upsert({
       where: { scopeKey: scopeKeyFor(key, eventId) },
       create: { scopeKey: scopeKeyFor(key, eventId), key, eventId, isOpen },

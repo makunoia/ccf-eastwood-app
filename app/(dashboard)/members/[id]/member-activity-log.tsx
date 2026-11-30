@@ -3,6 +3,7 @@ import { IconArrowMerge, IconCalendar, IconCheck, IconClock, IconMessageCircle, 
 import { TimelineEntry } from "@/components/ui/timeline-entry"
 import { memberLogLabel } from "@/lib/member-log"
 import { MERGE_LOG_ACTION } from "@/lib/people/merge-fields"
+import { formatMergeLog } from "@/lib/people/format-merge-log"
 import {
   logActorName,
   SMALL_GROUP_LOG_LABEL,
@@ -236,9 +237,15 @@ export function MemberActivityLog({ entries }: { entries: MemberActivityEntry[] 
                 // A merge report is multi-line — what was carried, what was folded, and
                 // every conflicting value it had to discard. Collapsing that to one line
                 // would hide the only surviving record of the deleted profile.
-                <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-line">
-                  {entry.description}
-                </p>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  <p className="whitespace-pre-line">{isMerge ? formatMergeLog(entry.description) : entry.description}</p>
+                  {isMerge && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer">Original audit details</summary>
+                      <p className="mt-1 whitespace-pre-line break-all">{entry.description}</p>
+                    </details>
+                  )}
+                </div>
               )}
             </TimelineEntry>
           )

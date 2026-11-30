@@ -76,6 +76,7 @@ export function buildRegistrantColumns({
   eventId,
   selectable,
   isRecurringOrMultiDay,
+  showRegistrationSource,
   isPaidEvent,
   onSaveIds,
   onMarkPaid,
@@ -83,6 +84,7 @@ export function buildRegistrantColumns({
   eventId: string
   selectable: boolean
   isRecurringOrMultiDay: boolean
+  showRegistrationSource: boolean
   isPaidEvent: boolean
   onSaveIds: () => void
   onMarkPaid: (registrantId: string) => void
@@ -147,7 +149,7 @@ export function buildRegistrantColumns({
         ]
       : []),
 
-    ...(!isRecurringOrMultiDay
+    ...(showRegistrationSource
       ? [
           {
             id: "registrationSource",

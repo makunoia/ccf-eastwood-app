@@ -27,11 +27,11 @@ async function seedEvent() {
 }
 
 describe("event registrant profile filters", () => {
-  it("filters one-time registrants by pre-registration or walk-in source", async () => {
+  it.each(["OneTime", "MultiDay"] as const)("filters %s registrants by pre-registration or walk-in source", async (type) => {
     const event = await db.event.create({
       data: {
         name: "One-time sources",
-        type: "OneTime",
+        type,
         startDate: new Date("2026-11-25T00:00:00Z"),
         endDate: new Date("2026-11-25T00:00:00Z"),
       },

@@ -28,6 +28,7 @@ export function FormConfigEditor({
   initialTheme,
   themeFields,
   publicUrl,
+  availabilityNotice,
   accessTitle = "Public access",
 }: {
   formKey: FormKey
@@ -36,6 +37,7 @@ export function FormConfigEditor({
   initialTheme: ThemeFormState
   themeFields: FormThemeField[]
   publicUrl?: string | null
+  availabilityNotice?: string
   accessTitle?: string
 }) {
   const [isOpen, setIsOpen] = React.useState(initialIsOpen)
@@ -65,7 +67,6 @@ export function FormConfigEditor({
   async function handleSave() {
     setSaving(true)
     const values: FormConfigValues = {
-      isOpen,
       ...(themeFields.includes("title") ? { title: theme.title } : {}),
       ...(themeFields.includes("description") ? { description: theme.description } : {}),
       ...(themeFields.includes("logoUrl") ? { logoUrl: theme.logoUrl } : {}),
@@ -88,7 +89,9 @@ export function FormConfigEditor({
       <SettingCard
         title={accessTitle}
         description={
-          isOpen
+          isOpen && availabilityNotice
+            ? "Public access is on, but the form is unavailable."
+            : isOpen
             ? "This form is open — anyone with the link can use it."
             : "This form is closed — visitors see an unavailable message."
         }
@@ -101,6 +104,7 @@ export function FormConfigEditor({
           />
         }
       >
+        {availabilityNotice && <p className="mb-3 text-sm text-muted-foreground" role="status">{availabilityNotice}</p>}
         {publicUrl && (
           <a
             href={publicUrl}

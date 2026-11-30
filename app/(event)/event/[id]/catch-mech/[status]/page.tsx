@@ -115,6 +115,7 @@ async function getStatusListData(eventId: string, status: CatchMechSlug) {
       countedPeople.add(personKey)
       rows.push({
         requestId: `pending-${r.id}`,
+        breakoutGroupId: m.breakoutGroupId,
         registrantId: r.id,
         name,
         type,
@@ -163,6 +164,7 @@ async function getStatusListData(eventId: string, status: CatchMechSlug) {
       seenRegistrants.add(registrantId)
       rows.push({
         requestId: request.id,
+        breakoutGroupId: null,
         registrantId,
         name: `${person.firstName} ${person.lastName}`,
         type: request.member ? "Member" : "Guest",
@@ -264,6 +266,7 @@ async function getStatusListData(eventId: string, status: CatchMechSlug) {
 
     return [{
       requestId: req.id,
+      breakoutGroupId: req.breakoutGroupId,
       registrantId,
       name,
       type,

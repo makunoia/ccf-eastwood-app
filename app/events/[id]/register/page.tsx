@@ -155,6 +155,7 @@ export default async function RegisterPage({
     getEventCustomSteps(id),
     registrationSessionTargets(id),
   ])
+  if (sessionTargets?.some((target) => !target.occurrenceId)) return <FormClosed />
 
   const lifeStages = formFields.fieldLifeStage
     ? await db.lifeStage.findMany({

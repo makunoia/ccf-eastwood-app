@@ -623,6 +623,9 @@ export function RegistrationForm({
   // never runs again, so any reset left the form permanently unsubmittable against
   // a guard for a question it no longer asked. It is a real answer now.
   const [selectedEventIds, setSelectedEventIds] = React.useState<string[]>([])
+  const displayedSessionTargets = cluster
+    ? currentSessionTargets?.filter((target) => selectedEventIds.includes(target.eventId))
+    : currentSessionTargets
   const [clusterResults, setClusterResults] = React.useState<ClusterEventRegistrationResult[] | null>(null)
   const [formStep, setFormStep] = React.useState(1)
   const [privacyAccepted, setPrivacyAccepted] = React.useState(false)
@@ -1727,7 +1730,7 @@ export function RegistrationForm({
     const collapsedCheckedIn = collapsed && clusterResults.some((r) => r.checkedIn)
 
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardContent className="flex flex-col items-center gap-5 pt-10 pb-6">
           <div
             className={cn(
@@ -1856,7 +1859,7 @@ export function RegistrationForm({
         ].filter(Boolean)
       : []
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardContent className="flex flex-col items-center gap-5 pt-10 pb-6">
           <div className="flex size-16 items-center justify-center rounded-full bg-green-100">
             <IconCheck className="size-8 text-green-600" />
@@ -1866,7 +1869,7 @@ export function RegistrationForm({
               Welcome{displayName ? `, ${displayName}` : ""}!
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              {sessionRegistrationEnabled ? `You’re ${alreadyRegisteredForSession ? "already " : ""}registered for ${currentSessionTargets?.[0]?.label}.` : resolveSuccessMessage(successMessage, walkIn ? "WalkIn" : "Register", eventName)}
+              {sessionRegistrationEnabled && !cluster ? `You’re ${alreadyRegisteredForSession ? "already " : ""}registered for ${currentSessionTargets?.[0]?.label}.` : resolveSuccessMessage(successMessage, walkIn ? "WalkIn" : "Register", eventName)}
             </p>
             {displayBreakout && (
               <div className="mt-3 rounded-xl border bg-muted/40 px-4 py-3 text-left space-y-0.5">
@@ -1890,7 +1893,7 @@ export function RegistrationForm({
   if (step === "identify") {
     return (
       <div className="space-y-4">
-        <SessionRegistrationCard targets={currentSessionTargets} />
+        <SessionRegistrationCard targets={displayedSessionTargets} />
         <FormShell plain={plain}>
           <CardHeader>
             <CardTitle>What&apos;s your mobile number?</CardTitle>
@@ -1966,7 +1969,7 @@ export function RegistrationForm({
   // ── Step 0: "Is this you?" — masked identity + second factor ──────────────
   if (step === "identify-confirm" && identifyMatch) {
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardHeader>
           <CardTitle>Is this you?</CardTitle>
           <CardDescription>
@@ -2031,7 +2034,7 @@ export function RegistrationForm({
   // ── Step 0: one number, several profiles (shared family handsets) ─────────
   if (step === "identify-ambiguous" && identifyCandidates) {
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardHeader>
           <CardTitle>Which one is you?</CardTitle>
           <CardDescription>
@@ -2092,7 +2095,7 @@ export function RegistrationForm({
     // plain dead end — which is still a screen with somewhere to go.
     const canAmend = identityGrant !== null
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardContent className="flex flex-col items-center gap-5 pt-10 pb-6">
           <div className="flex size-16 items-center justify-center rounded-full bg-green-100">
             <IconCheck className="size-8 text-green-600" />
@@ -2139,7 +2142,7 @@ export function RegistrationForm({
   if (step === "volunteer-blocked" && matchedMember) {
     const firstName = matchedMember.firstName
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardContent className="flex flex-col items-center gap-5 pt-10 pb-6">
           <div className="flex size-16 items-center justify-center rounded-full bg-primary/10">
             <IconCheck className="size-8 text-primary" />
@@ -2164,7 +2167,7 @@ export function RegistrationForm({
 
   if (step === "disambiguate" && candidates) {
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardHeader>
           <CardTitle>Multiple profiles found</CardTitle>
           <CardDescription>
@@ -2210,7 +2213,7 @@ export function RegistrationForm({
 
   if (step === "confirm" && matchedMember) {
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardHeader>
           <CardTitle>Is this you?</CardTitle>
           <CardDescription>
@@ -2272,7 +2275,7 @@ export function RegistrationForm({
 
   if (step === "early-confirm" && matchedMember) {
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardHeader>
           <CardTitle>Is this you?</CardTitle>
           <CardDescription>
@@ -2320,7 +2323,7 @@ export function RegistrationForm({
 
   if (step === "early-disambiguate" && candidates) {
     return (
-      <FormShell sessionTargets={currentSessionTargets} plain={plain}>
+      <FormShell sessionTargets={displayedSessionTargets} plain={plain}>
         <CardHeader>
           <CardTitle>Multiple profiles found</CardTitle>
           <CardDescription>
@@ -2362,7 +2365,7 @@ export function RegistrationForm({
   }
 
   return (
-    <FormShell sessionTargets={currentSessionTargets} plain={plain} ref={cardRef} className="pt-0">
+    <FormShell sessionTargets={displayedSessionTargets} plain={plain} ref={cardRef} className="pt-0">
       {/* No bottom padding here, and none on the CardContent below: the Card's own
           `gap-6` is the single spacer between the header and the fields. Both used
           to add their own padding on top of that gap, which read as a title crowded

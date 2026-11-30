@@ -77,6 +77,14 @@ afterAll(async () => {
 })
 
 describe("walk-in session mode", () => {
+  it("uses the latest recurring session even when an older session was pinned", async () => {
+    const event = await seedEvent("Sunday Service")
+    const old = await seedOccurrence(event.id, "2026-08-02", true, "2026-08-02T01:00:00Z")
+    const latest = await seedOccurrence(event.id, "2026-08-09", true, "2026-08-09T01:00:00Z")
+    await db.event.update({ where: { id: event.id }, data: { walkInSessionMode: "Pinned", walkInOccurrenceId: old.id } })
+    expect((await resolveWalkInSession(await loadEvent(event.id)))?.id).toBe(latest.id)
+    expect((await setWalkInOccurrence(event.id, old.id)).success).toBe(false)
+  })
   it("defaults to a pinned session", async () => {
     // The existing behavior stays the default — following the latest session is
     // opt-in, because a resolved target is exactly what CCF-133 removed.
@@ -85,7 +93,7 @@ describe("walk-in session mode", () => {
   })
 
   it("switches to Latest and back by picking a session", async () => {
-    const event = await seedEvent("Sunday Service")
+    const event = await seedEvent("Conference", "MultiDay")
     const occurrence = await seedOccurrence(event.id, "2026-08-09", true, "2026-08-09T01:00:00Z")
 
     expect((await setWalkInLatestSession(event.id)).success).toBe(true)
@@ -157,7 +165,7 @@ describe("resolving the latest session", () => {
   })
 
   it("ignores the stored pin while in Latest mode", async () => {
-    const event = await seedEvent("Sunday Service")
+    const event = await seedEvent("Conference", "MultiDay")
     const oldSession = await seedOccurrence(event.id, "2026-08-02", true, "2026-08-02T01:00:00Z")
     const newest = await seedOccurrence(event.id, "2026-08-09", true, "2026-08-09T01:00:00Z")
 
@@ -286,7 +294,7 @@ describe("opening check-in with Latest mode on", () => {
   it("still repoints the pin when the event is in Pinned mode", async () => {
     // Regression guard on the branch added for Latest mode: the default path must
     // keep naming the session whose check-in was opened.
-    const event = await seedEvent("Sunday Service")
+    const event = await seedEvent("Conference", "MultiDay")
     const occurrence = await seedOccurrence(event.id, "2026-08-09", false, "2026-08-09T01:00:00Z")
 
     await setOccurrenceCheckinOpen(occurrence.id, true)

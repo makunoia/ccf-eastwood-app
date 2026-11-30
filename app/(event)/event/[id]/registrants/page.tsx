@@ -87,7 +87,7 @@ export async function getEventRegistrants(
     registrants = registrants.filter((r) => r.attendedAt === null && r.occurrenceAttendances.length === 0)
   }
 
-  if (event.type === "OneTime") {
+  if (event.type !== "Recurring") {
     if (registrationSourceFilter === "pre-registered") {
       registrants = registrants.filter((r) => r.registrationSource === "PreRegistration")
     } else if (registrationSourceFilter === "walk-in") {

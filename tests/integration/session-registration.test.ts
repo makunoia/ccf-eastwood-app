@@ -3,7 +3,8 @@ import { db } from "@/lib/db"
 import { createRegistrant, checkInToOccurrence, lookupCheckinRegistrant } from "@/app/(dashboard)/events/actions"
 import { registerForCluster, lookupClusterCheckin } from "@/app/(dashboard)/events/cluster-actions"
 import { setSessionRegistration } from "@/app/(dashboard)/events/form-config-actions"
-import { latestActiveSession } from "@/lib/events/walk-in-session"
+import { setFormOpen } from "@/app/(dashboard)/forms/actions"
+import { latestActiveSession, resolveActiveSession } from "@/lib/events/walk-in-session"
 import { registrationSessionTargets, assertSessionTarget } from "@/lib/events/session-registration"
 import { getSessionsAttendanceExport } from "@/app/(event)/event/[id]/sessions/export-actions"
 import { getClusterDayRows, getClusterEvents } from "@/lib/clusters/aggregate"
@@ -47,8 +48,8 @@ describe("session registration", () => {
     await db.eventOccurrenceSeries.update({ where: { id: series.id }, data: { title: " " } })
     expect((await registrationSessionTargets(event.id))?.[0].label).toBe("Sunday · Sun, Oct 4, 2026")
   })
-  it.each(["Recurring", "MultiDay"] as const)("creates a session registration for a closed %s session without attendance and reuses it", async (type) => {
-    const { event, occurrence, member } = await seed(type)
+  it("creates a recurring session registration without attendance and reuses it", async () => {
+    const { event, occurrence, member } = await seed()
     const first = await createRegistrant(event.id, input(event.id, occurrence.id), member.id)
     expect(first.success).toBe(true)
     if (!first.success) return
@@ -57,6 +58,14 @@ describe("session registration", () => {
     expect(again.success && again.data.alreadyRegisteredForSession).toBe(true)
     expect(await db.eventRegistrant.count()).toBe(1)
     expect(await db.sessionRegistration.count()).toBe(1)
+    expect(await db.occurrenceAttendee.count()).toBe(0)
+  })
+  it("registers for a whole MultiDay event without assigning a particular day", async () => {
+    const { event, occurrence, member } = await seed("MultiDay")
+    const result = await createRegistrant(event.id, input(event.id, occurrence.id), member.id)
+    expect(result.success).toBe(true)
+    expect(await db.eventRegistrant.count()).toBe(1)
+    expect(await db.sessionRegistration.count()).toBe(0)
     expect(await db.occurrenceAttendee.count()).toBe(0)
   })
   it("deduplicates concurrent confirmations in one series registration", async () => {
@@ -119,14 +128,27 @@ describe("session registration", () => {
     expect((await latestActiveSession(event.id))?.id).toBe("tie-z")
     expect((await db.sessionRegistration.findFirstOrThrow()).occurrenceId).toBe(occurrence.id)
   })
-  it("keeps the old duplicate and volunteer guards when session registration is disabled", async () => {
+  it("registers without a session when session registration is disabled", async () => {
     const data = await seed()
     await db.event.update({ where: { id: data.event.id }, data: { sessionRegistrationEnabled: false } })
-    await db.eventRegistrant.create({ data: { eventId: data.event.id, memberId: data.member.id } })
-    const duplicate = await createRegistrant(data.event.id, payload, data.member.id)
-    expect(!duplicate.success && duplicate.reason).toBe("alreadyRegistered")
-    await volunteer(data)
-    expect((await createRegistrant(data.event.id, { ...payload, registerAsParticipant: true }, data.member.id)).success).toBe(false)
+    const result = await createRegistrant(data.event.id, payload, data.member.id)
+    expect(result.success).toBe(true)
+    expect(await db.sessionRegistration.count()).toBe(0)
+  })
+  it("opens recurring registration only after a session exists", async () => {
+    const { event } = await seed()
+    await db.eventOccurrence.deleteMany({ where: { eventId: event.id } })
+    expect((await setFormOpen("EventRegistration", event.id, true)).success).toBe(false)
+    await db.eventOccurrence.create({ data: { eventId: event.id, date: new Date("2026-10-04") } })
+    expect((await setFormOpen("EventRegistration", event.id, true)).success).toBe(true)
+  })
+  it("uses the same latest session for registration and the general door despite an old pin", async () => {
+    const { event, occurrence } = await seed()
+    const latest = await db.eventOccurrence.create({ data: { eventId: event.id, date: new Date("2026-10-11"), isOpen: true } })
+    await db.event.update({ where: { id: event.id }, data: { walkInSessionMode: "Pinned", walkInOccurrenceId: occurrence.id } })
+    const settings = await db.event.findUniqueOrThrow({ where: { id: event.id }, select: { id: true, type: true, walkInSessionMode: true, walkInOccurrence: { select: { id: true, isOpen: true } } } })
+    expect((await registrationSessionTargets(event.id))?.[0].occurrenceId).toBe(latest.id)
+    expect((await resolveActiveSession(settings))?.id).toBe(latest.id)
   })
   it("requires explicit participant intent and preserves volunteer assignments", async () => {
     const data = await seed()

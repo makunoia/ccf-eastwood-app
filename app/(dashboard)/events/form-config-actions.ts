@@ -271,8 +271,8 @@ export async function setWalkInOccurrence(
       where: { id: eventId },
       select: { id: true, type: true, sessionRegistrationEnabled: true },
     })
-    if (event?.sessionRegistrationEnabled) return { success: false, error: "The active session follows the latest session while pre-registration is enabled. Disable pre-registration before pinning a session." }
     if (!event) return { success: false, error: "Event not found." }
+    if (event.type === "Recurring") return { success: false, error: "Recurring events use the latest session for registration, check-in, and walk-in." }
     if (event.type === "OneTime" && occurrenceId !== null) {
       return { success: false, error: "One-time events have no sessions to pick." }
     }

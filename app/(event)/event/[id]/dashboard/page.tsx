@@ -238,7 +238,7 @@ async function getEventDashboard(
     collectsLifeStage
   )
 
-  // Pre-registered vs actual check-ins (CCF-91). Shares the unique-attendee
+  // Whole event roster vs actual check-ins. Shares the unique-attendee
   // count so turnout can never disagree with the KPI beside it.
   const turnout = buildTurnout(event._count.registrants, uniqueAttendees)
 
