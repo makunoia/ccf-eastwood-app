@@ -75,7 +75,7 @@ export async function resolveActiveSession(
   event: WalkInSessionEvent
 ): Promise<WalkInSessionRef | null> {
   if (event.type === "OneTime") return null
-  if (event.walkInSessionMode === "Pinned") return event.walkInOccurrence
+  if (event.type !== "Recurring" && event.walkInSessionMode === "Pinned") return event.walkInOccurrence
   const latest = await latestWalkInSession(event.id)
   return latest ? { id: latest.id, isOpen: latest.isOpen } : null
 }
@@ -136,7 +136,7 @@ export async function assertWalkInSessionTarget(
     return
   }
 
-  const current = event.walkInSessionMode === "Pinned"
+  const current = event.type !== "Recurring" && event.walkInSessionMode === "Pinned"
     ? event.walkInOccurrence
     : await tx.eventOccurrence.findFirst({
         where: { eventId },

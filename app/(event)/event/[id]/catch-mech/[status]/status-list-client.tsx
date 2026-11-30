@@ -17,11 +17,13 @@ import {
 } from "@/components/ui/select"
 import { DataTable } from "@/components/ui/data-table"
 import { CatchMechUndoButton } from "../catch-mech-undo-button"
+import { CatchMechRejectButton } from "../catch-mech-reject-button"
 import { SLUG_CONFIG, type CatchMechSlug } from "../status-slug"
 
 export type StatusListRow = {
   attendance?: CatchMechAttendance
   requestId: string
+  breakoutGroupId: string | null
   registrantId: string
   name: string
   type: "Member" | "Guest"
@@ -94,7 +96,7 @@ function buildColumns({
     },
     {
       id: "attendanceRate", sortDescFirst: false, accessorFn: (row) => row.attendance?.attendanceRate ?? undefined,
-      header: () => <Tooltip><TooltipTrigger asChild><button type="button" className="text-left underline decoration-dotted underline-offset-4" aria-label="Attendance rate explanation">Attendance rate</button></TooltipTrigger><TooltipContent className="max-w-xs">Share of recorded sessions attended from signup through yesterday in Manila. Attendance counts and last attended include today. Volunteer-only visits and pre-registrations do not count.</TooltipContent></Tooltip>,
+      header: () => <Tooltip><TooltipTrigger asChild><button type="button" className="text-left underline decoration-dotted underline-offset-4" aria-label="Attendance rate explanation">Attendance rate</button></TooltipTrigger><TooltipContent className="max-w-xs">Shown after three recorded sessions from signup through yesterday in Manila. The rate is the share of those sessions attended. Attendance counts and last attended include today. Volunteer-only visits and pre-registrations do not count.</TooltipContent></Tooltip>,
       meta: { label: "Attendance rate", width: "narrow", align: "right" },
       sortUndefined: "last",
       cell: ({ row }) => row.original.attendance?.attendanceRate == null ? blank : `${Math.round(row.original.attendance.attendanceRate * 100)}%`,
@@ -132,6 +134,13 @@ function buildColumns({
           } satisfies ColumnDef<StatusListRow>,
         ]
       : []),
+    ...(status === "pending" ? [{
+      id: "actions",
+      meta: { width: "actions", locked: true },
+      cell: ({ row }) => row.original.type === "Guest" ? (
+        <CatchMechRejectButton eventId={eventId} row={row.original} />
+      ) : null,
+    } satisfies ColumnDef<StatusListRow>] : []),
     ...(canUndo
       ? [
           {

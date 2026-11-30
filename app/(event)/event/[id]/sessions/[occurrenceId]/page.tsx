@@ -17,15 +17,11 @@ async function getOccurrenceDetail(occurrenceId: string) {
     where: { id: occurrenceId },
     include: {
       sessionRegistrations: { include: { registrant: { select: { id: true, firstName: true, lastName: true, memberId: true, guestId: true, member: { select: { firstName: true, lastName: true } }, guest: { select: { firstName: true, lastName: true } } } } } },
-      clusterLinks: {
-        select: { cluster: { select: { sessionRegistrationEnabled: true } } },
-      },
       event: {
         select: {
           id: true,
           name: true,
           type: true,
-          sessionRegistrationEnabled: true,
           allMinistries: true,
           ministries: { include: { ministry: { select: { name: true } } } },
         },
@@ -242,8 +238,7 @@ export default async function OccurrenceDetailPage({
   } = data
   const canEdit = canWrite(session, "Events")
   const sessionRegistrationEnabled =
-    occurrence.event.sessionRegistrationEnabled ||
-    occurrence.clusterLinks.some((link) => link.cluster.sessionRegistrationEnabled)
+    occurrence.event.type === "Recurring" || occurrence.sessionRegistrations.length > 0
 
   const currentIndex = siblingOccurrences.findIndex((o) => o.id === occurrenceId)
   const prevOccurrenceId = currentIndex > 0 ? siblingOccurrences[currentIndex - 1].id : null

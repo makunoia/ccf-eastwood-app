@@ -1490,7 +1490,7 @@ export async function setOccurrenceCheckinOpen(
     // event's walk-in door moves, and a caller doesn't get to decide that.
     const occurrence = await db.eventOccurrence.findUnique({
       where: { id: occurrenceId },
-      select: { id: true, eventId: true, event: { select: { walkInSessionMode: true } } },
+      select: { id: true, eventId: true, event: { select: { type: true, walkInSessionMode: true } } },
     })
     if (!occurrence) return { success: false, error: "Session not found" }
 
@@ -1513,7 +1513,7 @@ export async function setOccurrenceCheckinOpen(
     // Reported back so the UI can say what happened to the door instead of
     // guessing: closing a session the door was never aimed at leaves it alone.
     let walkInChanged = true
-    if (occurrence.event.walkInSessionMode === "Latest") {
+    if (occurrence.event.type === "Recurring" || occurrence.event.walkInSessionMode === "Latest") {
       const latest = await latestWalkInSession(occurrence.eventId)
       walkInChanged = latest?.id === occurrenceId
     } else if (isOpen) {

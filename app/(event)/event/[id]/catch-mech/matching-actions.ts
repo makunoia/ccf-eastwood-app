@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { db } from "@/lib/db"
+import { withSerializableRetry } from "@/lib/db/serializable-retry"
 import { auth } from "@/lib/auth"
 import { canAccessEvent, canWrite } from "@/lib/permissions"
 import { getVolunteerPlacementRequestIds } from "@/lib/catch-mech/volunteer-requests"
@@ -33,6 +34,36 @@ function slotList(
 }
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
+
+export async function rejectPendingCatchMechGuest(eventId: string, registrantId: string, breakoutGroupId: string | null, requestId: string): Promise<ActionResult<void>> {
+  const session = await auth()
+  if (!session?.user) return { success: false, error: "Not authenticated." }
+  if (!canWrite(session, "SmallGroups") || !canAccessEvent(session, eventId)) return { success: false, error: "Unauthorized." }
+  const scope = await resolveCatchMechScope(eventId)
+  const volunteerIds = breakoutGroupId ? new Set<string>() : await getVolunteerPlacementRequestIds(eventId)
+  try {
+    await withSerializableRetry(async (tx) => {
+      const registrant = await tx.eventRegistrant.findFirst({ where: { id: registrantId, eventId, guestId: { not: null }, guest: { memberId: null } }, select: { guestId: true } })
+      if (!registrant?.guestId) throw new Error("This guest is no longer pending.")
+      if (breakoutGroupId) {
+        const seat = await tx.breakoutGroupMember.findFirst({ where: { registrantId, breakoutGroupId, breakoutGroup: scope.where }, select: { breakoutGroupId: true } })
+        if (!seat) throw new Error("This guest is no longer seated at this table.")
+        const resolved = await tx.smallGroupMemberRequest.findFirst({ where: { guestId: registrant.guestId, breakoutGroupId, status: { in: ["Confirmed", "Rejected"] } }, select: { id: true } })
+        if (resolved) throw new Error("This guest already has a decision.")
+        await tx.smallGroupMemberRequest.create({ data: { guestId: registrant.guestId, breakoutGroupId, status: "Rejected", resolvedAt: new Date(), assignedByUserId: session.user.id ?? null } })
+      } else {
+        if (!volunteerIds.has(requestId)) throw new Error("This request does not belong to this event.")
+        const updated = await tx.smallGroupMemberRequest.updateMany({ where: { id: requestId, guestId: registrant.guestId, status: "Pending" }, data: { status: "Rejected", resolvedAt: new Date(), assignedByUserId: session.user.id ?? null } })
+        if (updated.count !== 1) throw new Error("This request has already changed.")
+      }
+    })
+    revalidatePath(`/event/${eventId}/catch-mech`, "layout")
+    revalidatePath(`/event/${eventId}/dashboard`)
+    return { success: true, data: undefined }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : "Could not reject this guest." }
+  }
+}
 
 // Volunteer info attached to each match when scope = "volunteers"
 export type VolunteerInfo = {

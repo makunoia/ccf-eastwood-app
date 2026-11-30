@@ -20,7 +20,6 @@ import { BreakoutAssignmentSetting } from "@/components/forms/breakout-assignmen
 import { RegistrationPageTab } from "@/components/forms/registration-page-tab"
 import { RegistrationWindowSetting } from "@/components/forms/registration-window-setting"
 import { VolunteerInfoUrlCopier } from "@/components/forms/volunteer-info-url-copier"
-import { SessionRegistrationSetting } from "@/components/forms/session-registration-setting"
 import { WalkInSessionSetting } from "@/components/forms/walk-in-session-setting"
 import { formatOccurrenceDate } from "@/lib/format/occurrence"
 import { latestWalkInSession } from "@/lib/events/walk-in-session"
@@ -171,11 +170,7 @@ export default async function EventFormEditorPage({
           // needs to open from here — the registry still keeps its publicPath for
           // revalidation and for the cluster Forms listing.
           publicUrl={meta.key === "EventCheckIn" ? undefined : meta.publicPath?.(id)}
-          accessTitle={
-            event.type === "OneTime" && meta.key === "EventRegistration"
-              ? "Enable pre-registration"
-              : undefined
-          }
+          availabilityNotice={meta.key === "EventRegistration" && event.type === "Recurring" && !latestWalkIn ? "The form is unavailable until a session is created, even when public access is on." : undefined}
         />
       )}
 
@@ -193,8 +188,9 @@ export default async function EventFormEditorPage({
               }}
             />
           )}
-          {event.type !== "OneTime" && <SessionRegistrationSetting owner={{ eventId: id }} enabled={event.sessionRegistrationEnabled}
-            sessionLabel={latestWalkIn ? formatOccurrenceDate(latestWalkIn.date) : "No sessions yet"} />}
+          <SettingCard className="max-w-2xl" title="Registering for" description={event.type === "Recurring" ? "Registrations include the latest session created. Attendance is recorded separately at check-in." : "Registrations cover the whole event. Attendance is recorded separately at check-in."}>
+            <p className="text-sm font-medium">{event.type === "Recurring" ? (latestWalkIn ? formatOccurrenceDate(latestWalkIn.date) : "No session available. Create a session before accepting registrations.") : event.name}</p>
+          </SettingCard>
           {formConfigs && (
             <EventFormBuilder
               eventId={id}
@@ -232,7 +228,12 @@ export default async function EventFormEditorPage({
 
       {meta.key === "EventWalkIn" && (
         <div className="flex flex-col gap-8">
-          {showWalkInSession && (
+          {showWalkInSession && event.type === "Recurring" && (
+            <SettingCard className="max-w-2xl" title="Active session" description="Registration, general check-in, and walk-in use the latest session created. Walk-in is available when that session is open.">
+              <p className="text-sm font-medium">{latestWalkIn ? formatOccurrenceDate(latestWalkIn.date) : "No sessions yet"}</p>
+            </SettingCard>
+          )}
+          {showWalkInSession && event.type !== "Recurring" && (
             <WalkInSessionSetting
               eventId={id}
               sessionsHref={`/event/${id}/sessions`}
@@ -255,7 +256,7 @@ export default async function EventFormEditorPage({
                     }
                   : null
               }
-              sessionNoun={event.type === "Recurring" ? "session" : "day"}
+              sessionNoun="day"
             />
           )}
           {formConfigs && (

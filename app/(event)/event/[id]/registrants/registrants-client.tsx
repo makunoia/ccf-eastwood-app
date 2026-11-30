@@ -340,12 +340,13 @@ function AddRegistrantDialog({
 // ─── Mobile card ──────────────────────────────────────────────────────────────
 
 function RegistrantCard({
-  r, eventId, isRecurringOrMultiDay, isPaidEvent,
+  r, eventId, isRecurringOrMultiDay, isPaidEvent, showRegistrationSource,
   onMarkPaid, onToggleAttendance, toggling, onNavigate,
 }: {
   r: Registrant
   eventId: string
   isRecurringOrMultiDay: boolean
+  showRegistrationSource: boolean
   isPaidEvent: boolean
   onMarkPaid: (id: string) => void
   onToggleAttendance: (r: Registrant) => void
@@ -423,7 +424,7 @@ function RegistrantCard({
               </span>
             </>
           )}
-          {!isRecurringOrMultiDay && (
+          {showRegistrationSource && (
             <>
               <span className="text-muted-foreground">Source</span>
               <span>{registrationSourceLabel(r.registrationSource)}</span>
@@ -712,6 +713,7 @@ export function RegistrantsClient({
         eventId,
         selectable,
         isRecurringOrMultiDay,
+        showRegistrationSource: eventType !== "Recurring",
         isPaidEvent,
         onSaveIds: saveRegistrantIds,
         onMarkPaid: (id) => {
@@ -719,7 +721,7 @@ export function RegistrantsClient({
           setPaymentDialogOpen(true)
         },
       }),
-    [eventId, selectable, isRecurringOrMultiDay, isPaidEvent, saveRegistrantIds],
+    [eventId, selectable, isRecurringOrMultiDay, isPaidEvent, saveRegistrantIds, eventType],
   )
 
   const toolbarActions: PageAction[] = [
@@ -781,7 +783,7 @@ export function RegistrantsClient({
         lifeStages={lifeStages}
         ageRanges={ageRanges}
         isPaidEvent={isPaidEvent}
-        isOneTime={eventType === "OneTime"}
+        isOneTime={eventType !== "Recurring"}
       />
 
       {/* Mobile card list */}
@@ -798,6 +800,7 @@ export function RegistrantsClient({
               r={r}
               eventId={eventId}
               isRecurringOrMultiDay={isRecurringOrMultiDay}
+              showRegistrationSource={eventType !== "Recurring"}
               isPaidEvent={isPaidEvent}
               onMarkPaid={(id) => { setSelectedId(id); setPaymentDialogOpen(true) }}
               onToggleAttendance={toggleAttendance}

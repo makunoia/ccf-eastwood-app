@@ -71,6 +71,13 @@ describe("form config editor — View public form", () => {
     expect(screen.queryByRole("link", { name: /View public form/ })).toBeNull()
   })
 
+  it("explains when public access is on but a required session is missing", () => {
+    render(<FormConfigEditor formKey="EventRegistration" eventId="e1" initialIsOpen initialTheme={EMPTY_THEME} themeFields={[]} availabilityNotice="Create a session first." />)
+    expect(screen.getByText("Public access is on, but the form is unavailable.")).toBeTruthy()
+    expect(screen.getByRole("status").textContent).toBe("Create a session first.")
+    expect(screen.getByRole("switch", { name: "Public access" }).getAttribute("data-state")).toBe("checked")
+  })
+
   it("can name the One-time registration switch as pre-registration", () => {
     renderEditor("/events/e1/register", "Enable pre-registration")
     expect(screen.getByText("Enable pre-registration")).toBeTruthy()

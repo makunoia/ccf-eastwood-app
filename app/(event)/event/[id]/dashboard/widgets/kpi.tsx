@@ -57,7 +57,7 @@ export function KpiUniqueAttendees({ event }: WidgetProps) {
 export function KpiTurnout({ event }: WidgetProps) {
   return (
     <StatCard
-      label="Turnout"
+      label={event.type === "Recurring" ? "Series roster turnout" : "Event roster turnout"}
       value={formatTurnoutRate(event.turnout.rate)}
       icon={<IconTargetArrow className="size-4" />}
       // The numerator is window-bounded, the denominator is the whole roster —

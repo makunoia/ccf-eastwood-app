@@ -15,7 +15,7 @@ import {
   clusterNotApplicableToggles,
   clusterOffersBreakoutStep,
 } from "@/lib/forms/cluster-sections"
-import { SessionRegistrationSetting } from "@/components/forms/session-registration-setting"
+import { SettingCard } from "@/components/ui/setting-card"
 import { formatOccurrenceDate } from "@/lib/format/occurrence"
 import { ClusterFormSettings } from "../cluster-form-settings"
 
@@ -38,7 +38,7 @@ export default async function ClusterRegistrationFormPage({
       publicToken: true,
       isOpen: true,
       sessionRegistrationEnabled: true,
-      events: { select: { event: { select: { name: true, type: true } }, occurrence: { select: { date: true } } } },
+      events: { select: { event: { select: { id: true, name: true, type: true } }, occurrence: { select: { date: true } } } },
       registrationStart: true,
       registrationEnd: true,
       logoUrl: true,
@@ -90,7 +90,9 @@ export default async function ClusterRegistrationFormPage({
         }}
       />
 
-      <SessionRegistrationSetting owner={{ clusterId: id }} enabled={cluster.sessionRegistrationEnabled} sessionLabel={cluster.events.filter((e) => e.event.type !== "OneTime").map((e) => `${e.event.name} · ${e.occurrence ? formatOccurrenceDate(e.occurrence.date) : "No session linked"}`).join("; ") || "No session-based events"} />
+      <SettingCard className="max-w-2xl" title="Registering for" description="Registrations cover the selected events. For recurring events, they also cover the linked session. Attendance is recorded separately at check-in.">
+        <div className="space-y-1 text-sm font-medium">{cluster.events.map((e) => <p key={e.event.id}>{e.event.name}{e.event.type === "Recurring" ? ` · ${e.occurrence ? formatOccurrenceDate(e.occurrence.date) : "No session linked"}` : " · Whole event"}</p>)}</div>
+      </SettingCard>
       <EventFormBuilder
         clusterId={id}
         initial={configs}

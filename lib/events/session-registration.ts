@@ -10,26 +10,26 @@ export class SessionTargetChanged extends Error {
   }
 }
 
-/** Shared forms own their setting and pin; event forms follow their active session. */
+/** Shared forms use linked sessions; recurring event forms use their latest session. */
 export async function registrationSessionTargets(eventId?: string, clusterId?: string): Promise<SessionTarget[] | null> {
   if (clusterId) {
     const cluster = await db.eventCluster.findUnique({
       where: { id: clusterId },
-      select: { sessionRegistrationEnabled: true, events: { select: {
+      select: { events: { select: {
         event: { select: { id: true, name: true, type: true } },
         occurrence: { select: { id: true, date: true, series: { select: { title: true } } } },
       } } },
     })
-    if (!cluster?.sessionRegistrationEnabled) return null
-    return cluster.events.filter((link) => link.event.type !== "OneTime").map((link) => ({
+    if (!cluster) return null
+    return cluster.events.filter((link) => link.event.type === "Recurring").map((link) => ({
       eventId: link.event.id, occurrenceId: link.occurrence?.id ?? null,
       label: `${link.occurrence?.series?.title.trim() || link.event.name} · ${link.occurrence ? formatOccurrenceDate(link.occurrence.date) : "No session linked"}`,
     }))
   }
   const event = await db.event.findUnique({ where: { id: eventId }, select: {
-    id: true, name: true, type: true, sessionRegistrationEnabled: true,
+    id: true, name: true, type: true,
   } })
-  if (!event?.sessionRegistrationEnabled || event.type === "OneTime") return null
+  if (!event || event.type !== "Recurring") return null
   const session = await db.eventOccurrence.findFirst({ where: { eventId }, orderBy: [...LATEST_SESSION_FIRST], select: { id: true, date: true, series: { select: { title: true } } } })
   return [{ eventId: event.id, occurrenceId: session?.id ?? null,
     label: `${session?.series?.title.trim() || event.name} · ${session ? formatOccurrenceDate(session.date) : "No session available"}` }]
@@ -49,13 +49,13 @@ export async function assertSessionTarget(tx: Prisma.TransactionClient, eventId:
   let valid = !!occurrence
   if (clusterId) {
     const link = await tx.eventClusterEvent.findUnique({ where: { clusterId_eventId: { clusterId, eventId } }, select: {
-      occurrenceId: true, cluster: { select: { sessionRegistrationEnabled: true } },
+      occurrenceId: true, event: { select: { type: true } },
     } })
-    valid = valid && !!link?.cluster.sessionRegistrationEnabled && link.occurrenceId === occurrenceId
+    valid = valid && link?.event.type === "Recurring" && link.occurrenceId === occurrenceId
   } else {
-    const event = await tx.event.findUnique({ where: { id: eventId }, select: { sessionRegistrationEnabled: true } })
+    const event = await tx.event.findUnique({ where: { id: eventId }, select: { type: true } })
     const latest = await tx.eventOccurrence.findFirst({ where: { eventId }, orderBy: [...LATEST_SESSION_FIRST], select: { id: true } })
-    valid = valid && !!event?.sessionRegistrationEnabled && latest?.id === occurrenceId
+    valid = valid && event?.type === "Recurring" && latest?.id === occurrenceId
   }
   if (!valid) throw new SessionTargetChanged(await registrationSessionTargets(eventId, clusterId ?? undefined) ?? [])
 }

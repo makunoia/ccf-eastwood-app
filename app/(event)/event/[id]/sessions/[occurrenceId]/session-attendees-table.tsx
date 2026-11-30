@@ -67,7 +67,7 @@ import {
   assignSubFacilitator,
   removeSubFacilitator,
 } from "./sub-facilitator-actions"
-import { sessionRegistrationStats, sessionTurnoutStats } from "@/lib/events/session-registration-stats"
+import { sessionRegistrationStats } from "@/lib/events/session-registration-stats"
 import { SessionRegistrationRoster, type SessionRegistrationRow } from "./session-registration-roster"
 import { removeSessionAttendee, setAttendeeReturnerStatus } from "./attendee-actions"
 // Mirrors the Prisma enum — avoid importing Prisma client in client components (pulls node:module)
@@ -526,7 +526,6 @@ export function SessionAttendeesTable({
   const presentSet = new Set(presentIds)
   const registeredRows = sessionRegistrations.map((r) => ({ ...r, checkedIn: presentSet.has(r.personKey ?? `registrant:${r.registrantId}`) }))
   const registrationStats = sessionRegistrationStats(registeredIds, presentIds)
-  const turnout = sessionTurnoutStats(registeredIds, presentIds)
 
   function patchRow(id: string, patch: Partial<AttendeeRow>) {
     setRows((current) => current.map((r) => (r.id === id ? { ...r, ...patch } : r)))
@@ -658,9 +657,9 @@ export function SessionAttendeesTable({
         />
         {sessionRegistrationEnabled && (
           <StatCard
-            label="Turnout"
-            value={formatTurnoutRate(turnout.rate)}
-            turnoutBar={{ checkedIn: turnout.checkedIn, total: turnout.total }}
+            label="Pre-registration turnout"
+            value={formatTurnoutRate(registrationStats.rate)}
+            turnoutBar={{ checkedIn: registrationStats.checkedIn, total: registrationStats.expected, emptyLabel: "No session pre-registrations yet" }}
             icon={<Target className="size-4" />}
           />
         )}

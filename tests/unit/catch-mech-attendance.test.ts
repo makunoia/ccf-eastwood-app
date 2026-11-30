@@ -21,7 +21,12 @@ describe("Catch Mech attendance context", () => {
   })
   it("uses Manila signup dates and does not invent missing occurrences", () => {
     const row = registration("r1", ["2026-10-15"], { createdAt: new Date("2026-10-08T17:00:00Z") })
-    expect(buildCatchMechAttendance("Recurring", [row], occurrences, now).get("r1")?.attendanceRate).toBe(1)
+    expect(buildCatchMechAttendance("Recurring", [row], occurrences, now).get("r1")?.attendanceRate).toBeNull()
+  })
+  it("shows the rate only after three recorded sessions since signup", () => {
+    const row = registration("r1", ["2026-10-01", "2026-10-15"])
+    expect(buildCatchMechAttendance("Recurring", [row], occurrences.slice(0, 2), now).get("r1")?.attendanceRate).toBeNull()
+    expect(buildCatchMechAttendance("Recurring", [row], occurrences.slice(0, 3), now).get("r1")?.attendanceRate).toBe(2 / 3)
   })
   it("returns no percentage when there are no sessions in the rate window", () => {
     const row = registration("r1", ["2026-10-19"], { createdAt: now })

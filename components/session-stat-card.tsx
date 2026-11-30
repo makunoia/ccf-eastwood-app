@@ -20,7 +20,7 @@ export function StatCard({
   /** Sub-copy under the figure — what it counts, and over what window. */
   caption?: ReactNode
   genderBar?: { men: number; women: number }
-  turnoutBar?: { checkedIn: number; total: number }
+  turnoutBar?: { checkedIn: number; total: number; emptyLabel?: string }
 }) {
   const genderTotal = (genderBar?.men ?? 0) + (genderBar?.women ?? 0)
   const turnoutPercent = turnoutBar && turnoutBar.total > 0
@@ -64,7 +64,7 @@ export function StatCard({
             </TooltipTrigger>
             <TooltipContent>
               {turnoutBar.total === 0
-                ? "No registrations or check-ins yet"
+                ? turnoutBar.emptyLabel ?? "No registrations or check-ins yet"
                 : `${turnoutBar.checkedIn} of ${turnoutBar.total} checked in · ${turnoutBar.total - turnoutBar.checkedIn} not checked in`}
             </TooltipContent>
           </Tooltip>

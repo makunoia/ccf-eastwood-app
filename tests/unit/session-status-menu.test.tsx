@@ -228,19 +228,20 @@ describe("session turnout tile", () => {
     expect(screen.getByRole("tab", { name: "Pre-registered (8)" })).toBeDefined()
   })
 
-  it("includes volunteers and walk-ins in both the numerator and the session pool", () => {
+  it("excludes volunteers and walk-ins who did not pre-register", () => {
     renderTable(
       [makeAttendee(false, 1), makeAttendee(true, 5), makeAttendee(false, 6)],
       true,
       80,
       registrations(4),
     )
-    expectTurnout("50%", "3 of 6 checked in")
+    expectTurnout("25%", "1 of 4 checked in")
   })
 
-  it("shows full turnout for arrivals when nobody registered for the session", () => {
+  it("shows no pre-registration rate when only walk-ins arrived", () => {
     renderTable([makeAttendee(false, 1)], true, 80)
-    expectTurnout("100%", "1 of 1 checked in")
+    const bar = screen.getByRole("img", { name: "Turnout" })
+    expect(within(bar.parentElement!).getByText("—")).toBeDefined()
   })
 
   it("shows no rate when there are neither session registrations nor arrivals", async () => {
@@ -249,7 +250,7 @@ describe("session turnout tile", () => {
     expect(within(bar.parentElement!).getByText("—")).toBeDefined()
     expect(bar.hasAttribute("aria-valuenow")).toBe(false)
     fireEvent.focus(bar)
-    expect((await screen.findByRole("tooltip")).textContent).toBe("No registrations or check-ins yet")
+    expect((await screen.findByRole("tooltip")).textContent).toBe("No session pre-registrations yet")
   })
 
   it("shows registered people who have not checked in in the tooltip", async () => {

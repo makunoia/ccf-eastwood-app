@@ -241,6 +241,14 @@ export async function updateEventCluster(
     })
     if (!cluster) return { success: false, error: "Event cluster not found." }
 
+    if (parsed.data.isOpen === true) {
+      const missingSession = await db.eventClusterEvent.findFirst({
+        where: { clusterId, occurrenceId: null, event: { type: "Recurring" } },
+        select: { event: { select: { name: true } } },
+      })
+      if (missingSession) return { success: false, error: `Link a session for ${missingSession.event.name} before opening the registration form.` }
+    }
+
     // Moving the day must not leave a picked session behind on the old date.
     // Only links that name a session are checked: links made before session
     // selection existed carry no such claim, so they never block an edit.
