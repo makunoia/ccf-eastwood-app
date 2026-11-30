@@ -16,6 +16,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { DataTable } from "@/components/ui/data-table"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Button } from "@/components/ui/button"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+import { rejectPendingCatchMechGuest } from "../matching-actions"
 import { CatchMechUndoButton } from "../catch-mech-undo-button"
 import { CatchMechRejectButton } from "../catch-mech-reject-button"
 import { SLUG_CONFIG, type CatchMechSlug } from "../status-slug"
@@ -161,6 +167,10 @@ function buildColumns({
 
 export function StatusListClient({ rows, status, eventId, breakoutGroups }: Props) {
   const [filterGroup, setFilterGroup] = React.useState("all")
+  const [selected, setSelected] = React.useState<Set<string>>(new Set())
+  const [rejecting, setRejecting] = React.useState(false)
+  const [confirmOpen, setConfirmOpen] = React.useState(false)
+  const router = useRouter()
 
   const filtered = filterGroup === "all"
     ? rows
@@ -171,11 +181,41 @@ export function StatusListClient({ rows, status, eventId, breakoutGroups }: Prop
   // of separating in-small-group out, so it shows there too.
   const isDeclined = status === "rejected" || status === "in-small-group"
   const canUndo = status !== "pending"
+  const eligible = filtered.filter((row) => row.type === "Guest")
+  const selectedRows = rows.filter((row) => row.type === "Guest" && selected.has(row.requestId))
+  const selectedInFilter = eligible.filter((row) => selected.has(row.requestId)).length
+
+  async function rejectSelected() {
+    setRejecting(true)
+    const failed: string[] = []
+    const succeeded: string[] = []
+    for (const row of selectedRows) {
+      try {
+        const result = await rejectPendingCatchMechGuest(eventId, row.registrantId, row.breakoutGroupId, row.requestId)
+        if (result.success) succeeded.push(row.requestId)
+        else failed.push(row.name)
+      } catch { failed.push(row.name) }
+    }
+    setSelected((current) => new Set([...current].filter((id) => !succeeded.includes(id))))
+    setRejecting(false)
+    setConfirmOpen(false)
+    if (succeeded.length) toast.success(`${succeeded.length} ${succeeded.length === 1 ? "guest" : "guests"} moved to Rejected`)
+    if (failed.length) toast.error(`Could not reject: ${failed.join(", ")}. Refresh and try again.`)
+    router.refresh()
+  }
 
   // The empty-state colspan this used to compute is now DataTable's problem.
   const columns = React.useMemo(
-    () => buildColumns({ eventId, status, isDeclined, canUndo }),
-    [eventId, status, isDeclined, canUndo],
+    () => [
+      ...(status === "pending" ? [{
+        id: "select", enableSorting: false,
+        meta: { width: "micro", locked: true },
+        header: () => <Checkbox aria-label="Select all guests in the filtered list" checked={selectedInFilter === eligible.length && eligible.length > 0 ? true : selectedInFilter > 0 ? "indeterminate" : false} onCheckedChange={(checked) => setSelected((current) => { const next = new Set(current); for (const row of eligible) { if (checked === true) next.add(row.requestId); else next.delete(row.requestId) } return next })} />,
+        cell: ({ row }) => row.original.type === "Guest" ? <Checkbox aria-label={`Select ${row.original.name}`} checked={selected.has(row.original.requestId)} onCheckedChange={(checked) => setSelected((current) => { const next = new Set(current); if (checked === true) next.add(row.original.requestId); else next.delete(row.original.requestId); return next })} /> : null,
+      } satisfies ColumnDef<StatusListRow>] : []),
+      ...buildColumns({ eventId, status, isDeclined, canUndo }),
+    ],
+    [eventId, status, isDeclined, canUndo, eligible, selected, selectedInFilter],
   )
 
   return (
@@ -222,6 +262,11 @@ export function StatusListClient({ rows, status, eventId, breakoutGroups }: Prop
 
       {/* Table */}
       <DataTable
+        fitContent
+        toolbar={status === "pending" && selectedRows.length > 0 ? <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogTrigger asChild><Button variant="outline" size="sm">Reject selected ({selectedRows.length})</Button></AlertDialogTrigger>
+          <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Reject {selectedRows.length} {selectedRows.length === 1 ? "guest" : "guests"}?</AlertDialogTitle><AlertDialogDescription>Selected guests will move to Rejected in Catch Mech. Each decision can be undone later.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={rejecting}>Cancel</AlertDialogCancel><AlertDialogAction disabled={rejecting} onClick={(event) => { event.preventDefault(); void rejectSelected() }}>{rejecting ? "Rejecting…" : "Reject guests"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+        </AlertDialog> : undefined}
         tableKey={`event.catch-mech.${status}`}
         rowLabel={{ one: "registrant", many: "registrants" }}
         columns={columns}

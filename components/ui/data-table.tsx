@@ -96,6 +96,8 @@ interface DataTableProps<TData, TValue> {
    * TanStack's own sub-row model doesn't describe them.
    */
   renderSubRow?: (row: TData) => React.ReactNode
+  /** Size columns to their contents, scrolling when they cannot fit. */
+  fitContent?: boolean
 }
 
 /**
@@ -126,6 +128,7 @@ export function DataTable<TData, TValue>({
   getSubRows,
   onRowClick,
   renderSubRow,
+  fitContent = false,
 }: DataTableProps<TData, TValue>) {
   "use no memo"
   const [sorting, setSorting] = React.useState<SortingState>([])
@@ -247,16 +250,16 @@ export function DataTable<TData, TValue>({
         <Table
           data-density={layout.density}
           containerClassName="min-h-0 flex-1"
-          className="table-fixed"
-          style={{ minWidth: Math.max(minWidth, (available ?? minWidth) + resizedDelta) }}
+          className={fitContent ? "table-auto w-max min-w-full" : "table-fixed"}
+          style={fitContent ? undefined : { minWidth: Math.max(minWidth, (available ?? minWidth) + resizedDelta) }}
         >
           {/* The whole point of the rewrite: widths come from the column's
               declared token, not from whatever text landed in the cells. */}
-          <colgroup>
+          {!fitContent && <colgroup>
             {visibleColumns.map((column, index) => (
               <col key={column.id} style={resizedWidths[column.id] == null ? styles[index] : { width: `${resizedWidths[column.id]}px` }} />
             ))}
-          </colgroup>
+          </colgroup>}
           <TableHeader className="sticky top-0 z-10 bg-muted">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -297,7 +300,7 @@ export function DataTable<TData, TValue>({
                         </div>
                       )
                     ) : flexRender(header.column.columnDef.header, header.getContext())}
-                    {!header.isPlaceholder && header.column.columnDef.meta?.width !== "micro" && header.column.columnDef.meta?.width !== "actions" && (
+                    {!fitContent && !header.isPlaceholder && header.column.columnDef.meta?.width !== "micro" && header.column.columnDef.meta?.width !== "actions" && (
                       <button
                         type="button"
                         aria-label={`Resize ${typeof header.column.columnDef.header === "string" ? header.column.columnDef.header : header.column.id} column`}
