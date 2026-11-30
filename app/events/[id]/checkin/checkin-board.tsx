@@ -326,7 +326,7 @@ export function CheckinBoard({ eventId, occurrenceId, lifeStages = [], ageRanges
       // The `!offerBreakoutPicker` half is what keeps the two from racing: placing
       // someone here and then asking them would be offering a choice already made,
       // and the step would in fact never render — it skips anyone already seated.
-      if (occurrenceId !== null && autoAssignBreakout && !offerBreakoutPicker) {
+      if (autoAssignBreakout && !offerBreakoutPicker) {
         await autoAssignRegistrantToBreakout(matched.subjectId, eventId, "event", occurrenceId)
       }
       const breakout = await getRegistrantBreakoutGroupName(matched.subjectId, eventId)

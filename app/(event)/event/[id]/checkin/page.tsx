@@ -7,6 +7,8 @@ import { buildCheckinStats } from "@/lib/checkin-stats"
 import { DetailPageHeader } from "@/components/detail-page-header"
 import { StatCard } from "@/components/session-stat-card"
 import { CheckinAttendeesTable } from "./checkin-attendees-table"
+import { auth } from "@/lib/auth"
+import { canExport, canImport } from "@/lib/permissions"
 
 export const metadata: Metadata = {
   title: "Check-in",
@@ -26,7 +28,7 @@ async function getCheckinData(eventId: string) {
 
   if (!event) return null
 
-  const [attendedRegistrants, attendedVolunteers, eventVolunteers, totalRegistrants] =
+  const [attendedRegistrants, attendedVolunteers, eventVolunteers, registrations, breakoutGroups] =
     await Promise.all([
       db.eventRegistrant.findMany({
         where: { eventId, attendedAt: { not: null } },
@@ -36,6 +38,8 @@ async function getCheckinData(eventId: string) {
           firstName: true,
           lastName: true,
           attendedAt: true,
+          registrationSource: true,
+          breakoutGroupMemberships: { where: { breakoutGroup: { eventId } }, select: { breakoutGroupId: true, breakoutGroup: { select: { name: true } } } },
           member: { select: { firstName: true, lastName: true, gender: true } },
           guest: { select: { firstName: true, lastName: true, gender: true } },
         },
@@ -50,10 +54,18 @@ async function getCheckinData(eventId: string) {
         },
       }),
       db.volunteer.findMany({ where: { eventId }, select: { memberId: true } }),
-      db.eventRegistrant.count({ where: { eventId } }),
+      db.eventRegistrant.findMany({
+        where: { eventId },
+        select: {
+          id: true,
+          registrationSource: true,
+          attendedAt: true,
+        },
+      }),
+      db.breakoutGroup.findMany({ where: { eventId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     ])
 
-  return { event, attendedRegistrants, attendedVolunteers, eventVolunteers, totalRegistrants }
+  return { event, attendedRegistrants, attendedVolunteers, eventVolunteers, registrations, breakoutGroups }
 }
 
 export default async function CheckinPage({
@@ -62,11 +74,15 @@ export default async function CheckinPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const data = await getCheckinData(id)
+  const [data, session] = await Promise.all([getCheckinData(id), auth()])
   // Check-in screen is OneTime-only — sessions handle MultiDay/Recurring attendance.
   if (!data || data.event.type !== "OneTime") notFound()
 
-  const { event, attendedRegistrants, attendedVolunteers, eventVolunteers, totalRegistrants } = data
+  const { event, attendedRegistrants, attendedVolunteers, eventVolunteers, registrations, breakoutGroups } = data
+  const preRegistered = registrations.filter((r) => r.registrationSource === "PreRegistration")
+  const preRegisteredPresent = preRegistered.filter((r) => r.attendedAt !== null).length
+  const groupsByRegistrant = new Map(attendedRegistrants.map((r) => [r.id, r.breakoutGroupMemberships]))
+  const sourceByRegistrant = new Map(attendedRegistrants.map((r) => [r.id, r.registrationSource]))
 
   const volunteerMemberIds = new Set(
     eventVolunteers
@@ -92,6 +108,17 @@ export default async function CheckinPage({
     })),
     volunteerMemberIds,
   )
+  const attendeeRows = stats.rows.map((row) => ({
+    ...row,
+    registrationSource:
+      row.kind === "registrant" ? sourceByRegistrant.get(row.subjectId) ?? null : null,
+    groups: (row.kind === "registrant" ? groupsByRegistrant.get(row.subjectId) ?? [] : []).map(
+      (membership) => ({
+        id: membership.breakoutGroupId,
+        name: membership.breakoutGroup.name,
+      }),
+    ),
+  }))
 
   const dateLabel = event.startDate.toLocaleDateString("en-PH", {
     weekday: "long",
@@ -114,7 +141,7 @@ export default async function CheckinPage({
           <p className="text-sm text-muted-foreground">
             {ministryNames}
             {ministryNames && " · "}
-            {dateLabel} · {stats.totalCount} of {totalRegistrants} checked in
+            {dateLabel} · {stats.totalCount} checked in
           </p>
         }
       />
@@ -140,7 +167,18 @@ export default async function CheckinPage({
           />
         </div>
 
-        <CheckinAttendeesTable eventId={event.id} attendees={stats.rows} />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <StatCard label="Pre-registered" value={preRegistered.length} icon={<Users className="size-4" />} />
+          <StatCard label="Checked in" value={preRegisteredPresent} icon={<UserCheck className="size-4" />} />
+          <StatCard label="Not checked in" value={preRegistered.length - preRegisteredPresent} icon={<Users className="size-4" />} />
+        </div>
+        <CheckinAttendeesTable
+          eventId={event.id}
+          attendees={attendeeRows}
+          breakoutGroups={breakoutGroups}
+          canExport={canExport(session, "Events")}
+          canImport={canImport(session, "Events")}
+        />
       </div>
     </>
   )

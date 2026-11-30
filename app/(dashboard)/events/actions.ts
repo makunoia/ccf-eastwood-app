@@ -1037,7 +1037,7 @@ export async function unmarkRegistrantAttended(
 export async function createOccurrence(
   eventId: string,
   raw: string | z.input<typeof occurrenceFormSchema>
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string; seriesId: string | null }>> {
   const authError = await requireWrite()
   if (authError) return { success: false, error: authError.error }
 
@@ -1097,7 +1097,7 @@ export async function createOccurrence(
       select: { id: true },
     })
     revalidateRecurringEventPaths(eventId, occurrence.id)
-    return { success: true, data: { id: occurrence.id } }
+    return { success: true, data: { id: occurrence.id, seriesId } }
   } catch {
     return { success: false, error: "Failed to create session" }
   }
@@ -1288,7 +1288,7 @@ export async function updateOccurrenceGrouping(
   occurrenceId: string,
   eventId: string,
   raw: z.input<typeof occurrenceGroupingSchema>,
-): Promise<ActionResult> {
+): Promise<ActionResult<{ seriesId: string | null }>> {
   const authError = await requireWrite()
   if (authError) return { success: false, error: authError.error }
 
@@ -1328,7 +1328,7 @@ export async function updateOccurrenceGrouping(
         },
       })
       revalidateRecurringEventPaths(eventId, occurrenceId)
-      return { success: true, data: undefined }
+      return { success: true, data: { seriesId: null } }
     }
 
     const allSeries = await getEventSeries(eventId)
@@ -1361,7 +1361,7 @@ export async function updateOccurrenceGrouping(
     })
 
     revalidateRecurringEventPaths(eventId, occurrenceId)
-    return { success: true, data: undefined }
+    return { success: true, data: { seriesId: nextSeriesId } }
   } catch {
     return { success: false, error: "Failed to update session" }
   }
@@ -2248,7 +2248,15 @@ export async function createHouseholdRegistration(
           await assertSessionTarget(tx, eventId, householdOccurrenceId)
         }
         const held = await tx.eventRegistrant.findFirst({ where: { eventId, ...(personRef.memberId ? { memberId: personRef.memberId } : { guestId: personRef.guestId }) }, select: { id: true } })
-        const registration = held ?? existingRegistrant ?? await tx.eventRegistrant.create({ data: { eventId, memberId: personRef.memberId ?? null, guestId: personRef.guestId ?? null }, select: { id: true } })
+        const registration = held ?? existingRegistrant ?? await tx.eventRegistrant.create({
+          data: {
+            eventId,
+            memberId: personRef.memberId ?? null,
+            guestId: personRef.guestId ?? null,
+            registrationSource: walkIn ? "WalkIn" : "PreRegistration",
+          },
+          select: { id: true },
+        })
         if (householdOccurrenceId) {
           const key = { occurrenceId: householdOccurrenceId, registrantId: registration.id }
           await tx.sessionRegistration.upsert({ where: { occurrenceId_registrantId: key }, create: key, update: {} })
@@ -2663,6 +2671,7 @@ export async function addHouseholdMemberAtCheckin(
             eventId,
             memberId: personRef.memberId ?? null,
             guestId: personRef.guestId ?? null,
+            registrationSource: "WalkIn",
           },
           select: { id: true },
         })

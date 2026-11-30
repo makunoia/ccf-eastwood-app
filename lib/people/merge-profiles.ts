@@ -733,6 +733,34 @@ async function foldVolunteer(tx: TxClient, keepId: string, dropId: string): Prom
   const keep = await tx.volunteer.findUniqueOrThrow({ where: { id: keepId } })
   const drop = await tx.volunteer.findUniqueOrThrow({ where: { id: dropId } })
 
+  // Event Day provenance has two generations of storage. Older rows may carry only
+  // `signUpClusterId`; newer rows also have one participation per day. Normalize both
+  // volunteer rows onto the keeper before the loser is deleted so a same-event profile
+  // merge cannot quietly erase a day the person served on. `skipDuplicates` covers the
+  // ordinary case where the shared sign-up already wrote both representations.
+  const [keptClusterParticipations, droppedClusterParticipations] = await Promise.all([
+    tx.volunteerClusterParticipation.findMany({
+      where: { volunteerId: keepId },
+      select: { clusterId: true },
+    }),
+    tx.volunteerClusterParticipation.findMany({
+      where: { volunteerId: dropId },
+      select: { clusterId: true },
+    }),
+  ])
+  const clusterIds = new Set([
+    ...(keep.signUpClusterId ? [keep.signUpClusterId] : []),
+    ...(drop.signUpClusterId ? [drop.signUpClusterId] : []),
+    ...keptClusterParticipations.map((row) => row.clusterId),
+    ...droppedClusterParticipations.map((row) => row.clusterId),
+  ])
+  if (clusterIds.size > 0) {
+    await tx.volunteerClusterParticipation.createMany({
+      data: [...clusterIds].map((clusterId) => ({ volunteerId: keepId, clusterId })),
+      skipDuplicates: true,
+    })
+  }
+
   // Attendance — `@@unique([occurrenceId, volunteerId])`.
   const keptOccurrences = new Set(
     (

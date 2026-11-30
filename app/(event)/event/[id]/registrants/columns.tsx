@@ -34,10 +34,15 @@ export type RegistrantRow = {
   mobileNumber: string | null
   isPaid: boolean
   paymentReference: string | null
+  registrationSource: "PreRegistration" | "WalkIn"
   attendedAt: string | null
   createdAt: string
   member: { id: string; firstName: string; lastName: string; phone: string | null; email: string | null } | null
   guest: { id: string; firstName: string; lastName: string; phone: string | null; email: string | null } | null
+}
+
+export function registrationSourceLabel(source: RegistrantRow["registrationSource"]) {
+  return source === "WalkIn" ? "Walk-in" : "Pre-registered"
 }
 
 export function registrantName(r: RegistrantRow) {
@@ -138,6 +143,22 @@ export function buildRegistrantColumns({
                   Mark paid
                 </Button>
               ),
+          } satisfies ColumnDef<RegistrantRow>,
+        ]
+      : []),
+
+    ...(!isRecurringOrMultiDay
+      ? [
+          {
+            id: "registrationSource",
+            accessorFn: (row: RegistrantRow) => registrationSourceLabel(row.registrationSource),
+            header: "Source",
+            meta: { label: "Source", width: "status" },
+            cell: ({ row }) => (
+              <Badge variant={row.original.registrationSource === "WalkIn" ? "outline" : "secondary"}>
+                {registrationSourceLabel(row.original.registrationSource)}
+              </Badge>
+            ),
           } satisfies ColumnDef<RegistrantRow>,
         ]
       : []),

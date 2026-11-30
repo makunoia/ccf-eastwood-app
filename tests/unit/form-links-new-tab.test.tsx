@@ -35,7 +35,7 @@ const EMPTY_THEME = {
   primaryColor: "",
 }
 
-function renderEditor(publicUrl?: string | null) {
+function renderEditor(publicUrl?: string | null, accessTitle?: string) {
   return render(
     <FormConfigEditor
       formKey="EventRegistration"
@@ -44,6 +44,7 @@ function renderEditor(publicUrl?: string | null) {
       initialTheme={EMPTY_THEME}
       themeFields={[]}
       publicUrl={publicUrl}
+      accessTitle={accessTitle}
     />
   )
 }
@@ -68,6 +69,12 @@ describe("form config editor — View public form", () => {
   it("renders no link at all when the form has no public URL", () => {
     renderEditor(undefined)
     expect(screen.queryByRole("link", { name: /View public form/ })).toBeNull()
+  })
+
+  it("can name the One-time registration switch as pre-registration", () => {
+    renderEditor("/events/e1/register", "Enable pre-registration")
+    expect(screen.getByText("Enable pre-registration")).toBeTruthy()
+    expect(screen.getByRole("switch", { name: "Enable pre-registration" })).toBeTruthy()
   })
 })
 

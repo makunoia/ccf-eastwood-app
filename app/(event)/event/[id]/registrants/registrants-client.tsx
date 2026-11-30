@@ -20,6 +20,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { DataTable } from "@/components/ui/data-table"
 import {
   buildRegistrantColumns,
+  registrationSourceLabel,
   type RegistrantRow,
   registrantEmail,
   registrantMobile,
@@ -422,6 +423,12 @@ function RegistrantCard({
               </span>
             </>
           )}
+          {!isRecurringOrMultiDay && (
+            <>
+              <span className="text-muted-foreground">Source</span>
+              <span>{registrationSourceLabel(r.registrationSource)}</span>
+            </>
+          )}
           <span className="text-muted-foreground">
             {isRecurringOrMultiDay ? "Registered" : "Attended"}
           </span>
@@ -455,7 +462,8 @@ function RegistrantCard({
 
 function RegistrantsFilters({
   search, typeFilter, paymentFilter, attendanceFilter, lifeStageFilter, genderFilter,
-  ageRangeFilter, meetingPreferenceFilter, lifeStages, ageRanges, isPaidEvent,
+  ageRangeFilter, meetingPreferenceFilter, registrationSourceFilter, lifeStages, ageRanges,
+  isPaidEvent, isOneTime,
 }: {
   search: string
   typeFilter: string
@@ -465,20 +473,22 @@ function RegistrantsFilters({
   genderFilter: string
   ageRangeFilter: string
   meetingPreferenceFilter: string
+  registrationSourceFilter: string
   lifeStages: { id: string; name: string }[]
   ageRanges: { id: string; label: string }[]
   isPaidEvent: boolean
+  isOneTime: boolean
 }) {
   const router = useRouter()
   const pathname = usePathname()
-  const hasFilters = search || typeFilter || paymentFilter || attendanceFilter || lifeStageFilter || genderFilter || ageRangeFilter || meetingPreferenceFilter
+  const hasFilters = search || typeFilter || paymentFilter || attendanceFilter || lifeStageFilter || genderFilter || ageRangeFilter || meetingPreferenceFilter || registrationSourceFilter
 
   function buildUrl(overrides: Record<string, string>) {
     const params = new URLSearchParams()
     const current = {
       search, type: typeFilter, payment: paymentFilter, attendance: attendanceFilter,
       lifeStage: lifeStageFilter, gender: genderFilter, ageRange: ageRangeFilter,
-      meetingPreference: meetingPreferenceFilter, ...overrides,
+      meetingPreference: meetingPreferenceFilter, source: registrationSourceFilter, ...overrides,
     }
     if (current.search) params.set("search", current.search)
     if (current.type) params.set("type", current.type)
@@ -488,6 +498,7 @@ function RegistrantsFilters({
     if (current.gender) params.set("gender", current.gender)
     if (current.ageRange) params.set("ageRange", current.ageRange)
     if (current.meetingPreference) params.set("meetingPreference", current.meetingPreference)
+    if (current.source) params.set("source", current.source)
     const qs = params.toString()
     return qs ? `${pathname}?${qs}` : pathname
   }
@@ -501,7 +512,7 @@ function RegistrantsFilters({
       searchValue={search}
       searchPlaceholder="Search registrants..."
       onSearch={(value) => setFilter("search", value)}
-      activeCount={[typeFilter, paymentFilter, attendanceFilter, lifeStageFilter, genderFilter, ageRangeFilter, meetingPreferenceFilter].filter(Boolean).length}
+      activeCount={[typeFilter, paymentFilter, attendanceFilter, lifeStageFilter, genderFilter, ageRangeFilter, meetingPreferenceFilter, registrationSourceFilter].filter(Boolean).length}
       hasActive={Boolean(hasFilters)}
       onClear={() => router.replace(pathname)}
     >
@@ -546,6 +557,19 @@ function RegistrantsFilters({
           </SelectContent>
         </Select>
       </FilterField>
+      {isOneTime && <FilterField label="Registration source">
+        <Select
+          value={registrationSourceFilter || "all"}
+          onValueChange={(v) => setFilter("source", v === "all" ? "" : v)}
+        >
+          <SelectTrigger className="w-full"><SelectValue placeholder="Any source" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any source</SelectItem>
+            <SelectItem value="pre-registered">Pre-registered</SelectItem>
+            <SelectItem value="walk-in">Walk-in</SelectItem>
+          </SelectContent>
+        </Select>
+      </FilterField>}
       <FilterField label="Age range">
         <Select value={ageRangeFilter || "all"} onValueChange={(v) => setFilter("ageRange", v === "all" ? "" : v)}>
           <SelectTrigger className="w-full"><SelectValue placeholder="Any age range" /></SelectTrigger>
@@ -606,6 +630,7 @@ type Props = {
   genderFilter: string
   ageRangeFilter: string
   meetingPreferenceFilter: string
+  registrationSourceFilter: string
   lifeStages: { id: string; name: string }[]
   ageRanges: { id: string; label: string }[]
   registrants: Registrant[]
@@ -614,7 +639,7 @@ type Props = {
 export function RegistrantsClient({
   eventId, eventName, eventType, isPaidEvent, formIncludePayment, canExport,
   search, typeFilter, paymentFilter, attendanceFilter, lifeStageFilter, genderFilter,
-  ageRangeFilter, meetingPreferenceFilter, lifeStages, ageRanges, registrants,
+  ageRangeFilter, meetingPreferenceFilter, registrationSourceFilter, lifeStages, ageRanges, registrants,
 }: Props) {
   const [paymentDialogOpen, setPaymentDialogOpen] = React.useState(false)
   const [addDialogOpen, setAddDialogOpen]         = React.useState(false)
@@ -752,9 +777,11 @@ export function RegistrantsClient({
         genderFilter={genderFilter}
         ageRangeFilter={ageRangeFilter}
         meetingPreferenceFilter={meetingPreferenceFilter}
+        registrationSourceFilter={registrationSourceFilter}
         lifeStages={lifeStages}
         ageRanges={ageRanges}
         isPaidEvent={isPaidEvent}
+        isOneTime={eventType === "OneTime"}
       />
 
       {/* Mobile card list */}
@@ -762,7 +789,7 @@ export function RegistrantsClient({
         {registrants.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
             <IconUsers className="size-8" />
-            <p className="text-sm">{search || typeFilter || paymentFilter || attendanceFilter || lifeStageFilter || genderFilter || ageRangeFilter || meetingPreferenceFilter ? "No registrants match your filters" : "No registrants yet"}</p>
+            <p className="text-sm">{search || typeFilter || paymentFilter || attendanceFilter || lifeStageFilter || genderFilter || ageRangeFilter || meetingPreferenceFilter || registrationSourceFilter ? "No registrants match your filters" : "No registrants yet"}</p>
           </div>
         ) : (
           registrants.map((r) => (
@@ -792,7 +819,7 @@ export function RegistrantsClient({
             <>
               <IconClock className="size-8" />
               <p className="text-sm">
-                {search || typeFilter || paymentFilter || attendanceFilter || lifeStageFilter || genderFilter || ageRangeFilter || meetingPreferenceFilter ? "No registrants match your filters" : "No registrants yet"}
+                {search || typeFilter || paymentFilter || attendanceFilter || lifeStageFilter || genderFilter || ageRangeFilter || meetingPreferenceFilter || registrationSourceFilter ? "No registrants match your filters" : "No registrants yet"}
               </p>
             </>
           }

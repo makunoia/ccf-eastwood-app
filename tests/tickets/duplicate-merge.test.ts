@@ -818,9 +818,23 @@ describe("merge regressions", () => {
     const loser = await seedMember({ firstName: "Maria" })
     const event = await seedEvent()
     const { committeeId, preferredRoleId } = await seedCommittee(event.id)
+    const [keeperDay, loserDay, additionalLoserDay] = await Promise.all([
+      db.eventCluster.create({ data: { name: "Keeper Day" } }),
+      db.eventCluster.create({ data: { name: "Loser Day" } }),
+      db.eventCluster.create({ data: { name: "Additional Loser Day" } }),
+    ])
 
     const keeperVol = await db.volunteer.create({
-      data: { memberId: keeper.id, eventId: event.id, committeeId, preferredRoleId, status: "Pending" },
+      data: {
+        memberId: keeper.id,
+        eventId: event.id,
+        committeeId,
+        preferredRoleId,
+        status: "Pending",
+        // Current shared sign-ups store both the singular provenance and participation.
+        signUpClusterId: keeperDay.id,
+        clusterParticipations: { create: { clusterId: keeperDay.id } },
+      },
     })
     const loserVol = await db.volunteer.create({
       data: {
@@ -830,6 +844,10 @@ describe("merge regressions", () => {
         preferredRoleId,
         status: "Confirmed",
         notes: "Drives the van",
+        // A different legacy day must survive even though the keeper's singular stamp wins.
+        signUpClusterId: loserDay.id,
+        // Additional current-format participation must move off the deleted row too.
+        clusterParticipations: { create: { clusterId: additionalLoserDay.id } },
       },
     })
     const table = await db.breakoutGroup.create({
@@ -852,6 +870,16 @@ describe("merge regressions", () => {
     // A confirmation already given must not be withdrawn by a merge.
     expect(vols[0].status).toBe("Confirmed")
     expect(vols[0].notes).toContain("Drives the van")
+    expect(vols[0].signUpClusterId).toBe(keeperDay.id)
+    expect(
+      (
+        await db.volunteerClusterParticipation.findMany({
+          where: { volunteerId: keeperVol.id },
+          orderBy: { clusterId: "asc" },
+          select: { clusterId: true },
+        })
+      ).map((row) => row.clusterId),
+    ).toEqual([keeperDay.id, loserDay.id, additionalLoserDay.id].sort())
     // The table keeps a facilitator, and the Catch Mech session keeps its owner.
     expect((await db.breakoutGroup.findUnique({ where: { id: table.id } }))?.facilitatorId).toBe(
       keeperVol.id,

@@ -55,6 +55,7 @@ type Props = {
   ageRanges?: { id: string; label: string }[]
   groupStatus?: "Member" | "Timothy" | "Leader" | null
   eventHistory?: React.ReactNode
+  ministries?: React.ReactNode
   activityHistory?: React.ReactNode
   smallGroups?: React.ReactNode
   family?: React.ReactNode
@@ -82,7 +83,16 @@ function toFormValues(member: MemberRow): MemberFormValues {
   }
 }
 
-export function MemberForm({ member, ageRanges = [], groupStatus, eventHistory, activityHistory, smallGroups, family }: Props) {
+export function MemberForm({
+  member,
+  ageRanges = [],
+  groupStatus,
+  eventHistory,
+  ministries,
+  activityHistory,
+  smallGroups,
+  family,
+}: Props) {
   const router = useRouter()
   const isEdit = !!member
   const [form, setForm] = React.useState<MemberFormValues>(
@@ -151,7 +161,7 @@ export function MemberForm({ member, ageRanges = [], groupStatus, eventHistory, 
     setActiveTab(newTab)
   }
 
-  const hasTabs = isEdit && (eventHistory || activityHistory || smallGroups || family)
+  const hasTabs = isEdit && (eventHistory || ministries || activityHistory || smallGroups || family)
 
   return (
     <Tabs value={activeTab} onValueChange={handleTabChange} className="flex flex-1 flex-col gap-0">
@@ -202,7 +212,11 @@ export function MemberForm({ member, ageRanges = [], groupStatus, eventHistory, 
         }
         tabs={
           hasTabs ? (
-            <TabsList variant="line" className="mt-1">
+            <TabsList
+              aria-label="Member profile sections"
+              variant="line"
+              className="mt-1 max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
               <TabsTrigger value="profile" className="after:-bottom-px">Profile</TabsTrigger>
               {smallGroups && (
                 <TabsTrigger value="small-groups" className="after:-bottom-px">DGroups</TabsTrigger>
@@ -212,6 +226,9 @@ export function MemberForm({ member, ageRanges = [], groupStatus, eventHistory, 
               )}
               {eventHistory && (
                 <TabsTrigger value="events" className="after:-bottom-px">Events</TabsTrigger>
+              )}
+              {ministries && (
+                <TabsTrigger value="ministries" className="after:-bottom-px">Ministries</TabsTrigger>
               )}
               {activityHistory && (
                 <TabsTrigger value="activity" className="after:-bottom-px">Activity</TabsTrigger>
@@ -420,6 +437,12 @@ export function MemberForm({ member, ageRanges = [], groupStatus, eventHistory, 
       {isEdit && eventHistory && (
         <TabsContent value="events" className="mt-0 max-w-2xl p-6">
           {eventHistory}
+        </TabsContent>
+      )}
+
+      {isEdit && ministries && (
+        <TabsContent value="ministries" className="mt-0 max-w-6xl p-6">
+          {ministries}
         </TabsContent>
       )}
 

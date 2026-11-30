@@ -165,6 +165,26 @@ describe("duplicate profiles — activity preview", () => {
     expect(record.activity.groupName).toBeNull()
   })
 
+  it("returns each profile's email and phone for review", async () => {
+    const m = await member("Maria", "Santos", {
+      phone: PHONE,
+      email: "maria.member@example.com",
+    })
+    const g = await guest("Maria", "Santos", {
+      phone: PHONE,
+      email: "maria.guest@example.com",
+    })
+
+    expect(await recordFor(m.id)).toMatchObject({
+      email: "maria.member@example.com",
+      phone: PHONE,
+    })
+    expect(await recordFor(g.id)).toMatchObject({
+      email: "maria.guest@example.com",
+      phone: PHONE,
+    })
+  })
+
   it("reports a member's DGroup by name and a guest's as a claim", async () => {
     const leader = await member("Leader", "One")
     const group = await db.smallGroup.create({ data: { name: "Victory YA", leaderId: leader.id } })

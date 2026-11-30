@@ -5,6 +5,7 @@ import { getFormConfig } from "@/lib/forms/config"
 import { setRegistrationFormModule } from "@/app/(dashboard)/events/module-actions"
 import { updateRegistrationPage } from "@/app/(dashboard)/events/registration-page-actions"
 import { scopeKeyFor } from "@/lib/forms/registry"
+import { generateMetadata as generateRegistrationMetadata } from "@/app/events/[id]/register/page"
 
 /**
  * Forms feature — server actions + DB state.
@@ -128,5 +129,34 @@ describe("forms — relocated registration config still persists", () => {
     })
     expect(updated?.registrationPageTitle).toBe("Camp Sign Up")
     expect(updated?.registrationPageDescription).toBe("Join us")
+  })
+
+  it("publishes the registration page title, description, and banner as link-preview metadata", async () => {
+    const event = await makeEvent()
+    await updateRegistrationPage(event.id, {
+      registrationPageTitle: "Camp Sign Up",
+      registrationPageDescription: "Join us for camp.",
+      registrationPageBannerUrl: "https://cdn.example.com/camp-banner.jpg",
+    })
+
+    const metadata = await generateRegistrationMetadata({
+      params: Promise.resolve({ id: event.id }),
+    })
+
+    expect(metadata).toMatchObject({
+      title: { absolute: "Camp Sign Up" },
+      description: "Join us for camp.",
+      openGraph: {
+        title: "Camp Sign Up",
+        description: "Join us for camp.",
+        images: [{ url: "https://cdn.example.com/camp-banner.jpg", alt: "Test Event" }],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: "Camp Sign Up",
+        description: "Join us for camp.",
+        images: ["https://cdn.example.com/camp-banner.jpg"],
+      },
+    })
   })
 })

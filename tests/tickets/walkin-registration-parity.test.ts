@@ -110,6 +110,18 @@ async function walkIn(
 
 describe("Walk-in registration parity with public registration", () => {
   describe("integration", () => {
+    it("records a newly created one-time registrant as a walk-in", async () => {
+      const event = await seedEvent()
+      const result = await walkIn(event.id)
+      expect(result.success).toBe(true)
+      if (!result.success) return
+
+      expect(await db.eventRegistrant.findUnique({
+        where: { id: result.data.id },
+        select: { registrationSource: true, attendedAt: true },
+      })).toMatchObject({ registrationSource: "WalkIn", attendedAt: expect.any(Date) })
+    })
+
     it("session walk-in creates Guest + EventRegistrant + OccurrenceAttendee", async () => {
       const event = await seedEvent("MultiDay")
       const occurrence = await db.eventOccurrence.create({
@@ -270,9 +282,10 @@ describe("Walk-in registration parity with public registration", () => {
 
       const registrant = await db.eventRegistrant.findUnique({
         where: { id: first.data.id },
-        select: { attendedAt: true },
+        select: { attendedAt: true, registrationSource: true },
       })
       expect(registrant?.attendedAt).not.toBeNull()
+      expect(registrant?.registrationSource).toBe("PreRegistration")
       expect(await db.eventRegistrant.count({ where: { eventId: event.id } })).toBe(1)
     })
 

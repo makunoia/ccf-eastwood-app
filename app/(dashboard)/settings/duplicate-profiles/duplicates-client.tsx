@@ -15,6 +15,8 @@ import {
   IconCrown,
   IconHeartHandshake,
   IconHome,
+  IconMail,
+  IconPhone,
   IconSparkles,
   IconUsers,
   IconUsersGroup,
@@ -41,6 +43,8 @@ type DuplicateRecord = {
   id: string
   firstName: string
   lastName: string
+  email: string | null
+  phone: string | null
   recordType: "member" | "guest"
   activity: RecordActivity
 }
@@ -240,6 +244,27 @@ function ActivityChips({ activity }: { activity: RecordActivity }) {
           {chip}
         </React.Fragment>
       ))}
+    </div>
+  )
+}
+
+function ContactDetails({ email, phone }: { email: string | null; phone: string | null }) {
+  return (
+    <div className="grid gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2">
+      <div className="flex min-w-0 items-start gap-1.5">
+        <IconMail aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <span className="shrink-0 font-medium text-foreground/70">Email</span>
+        <span className={email ? "min-w-0 break-all" : "italic text-muted-foreground/70"}>
+          {email ?? "Not provided"}
+        </span>
+      </div>
+      <div className="flex min-w-0 items-start gap-1.5">
+        <IconPhone aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <span className="shrink-0 font-medium text-foreground/70">Mobile</span>
+        <span className={phone ? "min-w-0 break-words" : "italic text-muted-foreground/70"}>
+          {phone ?? "Not provided"}
+        </span>
+      </div>
     </div>
   )
 }
@@ -672,6 +697,7 @@ export function DuplicatesClient({ groups }: Props) {
                             </Badge>
                           )}
                         </div>
+                        <ContactDetails email={record.email} phone={record.phone} />
                         <ActivityChips activity={record.activity} />
                       </div>
                       <Button

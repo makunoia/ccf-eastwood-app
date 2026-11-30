@@ -1,4 +1,15 @@
 import { vi } from "vitest"
+import { db } from "@/lib/db"
+
+// Vitest imports database-backed files before executing them. They share the
+// development-style Prisma singleton, while many suites call `$disconnect()` in
+// `afterAll`. Letting one file close that shared adapter pool makes every later
+// file fail in fixture setup; creating one pool per file exhausts PostgreSQL at
+// import time. The test process owns this shared client's lifetime instead.
+Object.defineProperty(db, "$disconnect", {
+  configurable: false,
+  value: async () => undefined,
+})
 
 const defaultSession = {
   user: {

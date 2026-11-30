@@ -147,6 +147,9 @@ describe("occurrence series actions", () => {
     })
 
     expect(result.success).toBe(true)
+    expect(result.success ? result.data.seriesId : null).toBe(
+      series.success ? series.data.id : null,
+    )
 
     const occurrence = await db.eventOccurrence.findUniqueOrThrow({
       where: { id: result.success ? result.data.id : "" },
@@ -173,6 +176,7 @@ describe("occurrence series actions", () => {
     })
 
     expect(result.success).toBe(true)
+    expect(result.success ? result.data.seriesId : "unexpected").toBeNull()
 
     const occurrence = await db.eventOccurrence.findUniqueOrThrow({
       where: { id: result.success ? result.data.id : "" },
@@ -205,6 +209,9 @@ describe("occurrence series actions", () => {
       seriesId: null,
     })
     expect(grouped.success).toBe(true)
+    expect(grouped.success ? grouped.data.seriesId : null).toBe(
+      seriesResult.success ? seriesResult.data.id : null,
+    )
 
     let refreshed = await db.eventOccurrence.findUniqueOrThrow({
       where: { id: occurrence.id },
@@ -218,6 +225,7 @@ describe("occurrence series actions", () => {
       seriesId: null,
     })
     expect(standalone.success).toBe(true)
+    expect(standalone.success ? standalone.data.seriesId : "unexpected").toBeNull()
 
     refreshed = await db.eventOccurrence.findUniqueOrThrow({
       where: { id: occurrence.id },

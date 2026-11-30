@@ -171,6 +171,11 @@ export default async function EventFormEditorPage({
           // needs to open from here — the registry still keeps its publicPath for
           // revalidation and for the cluster Forms listing.
           publicUrl={meta.key === "EventCheckIn" ? undefined : meta.publicPath?.(id)}
+          accessTitle={
+            event.type === "OneTime" && meta.key === "EventRegistration"
+              ? "Enable pre-registration"
+              : undefined
+          }
         />
       )}
 

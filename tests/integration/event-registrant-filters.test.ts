@@ -27,6 +27,29 @@ async function seedEvent() {
 }
 
 describe("event registrant profile filters", () => {
+  it("filters one-time registrants by pre-registration or walk-in source", async () => {
+    const event = await db.event.create({
+      data: {
+        name: "One-time sources",
+        type: "OneTime",
+        startDate: new Date("2026-11-25T00:00:00Z"),
+        endDate: new Date("2026-11-25T00:00:00Z"),
+      },
+    })
+    const preRegistered = await db.eventRegistrant.create({
+      data: { eventId: event.id, firstName: "Pre", lastName: "Registered" },
+    })
+    const walkIn = await db.eventRegistrant.create({
+      data: { eventId: event.id, firstName: "Walk", lastName: "In", registrationSource: "WalkIn", attendedAt: new Date() },
+    })
+
+    const preRegisteredRows = await getEventRegistrants(event.id, "", "", "", "", "", "", "", "", "pre-registered")
+    const walkInRows = await getEventRegistrants(event.id, "", "", "", "", "", "", "", "", "walk-in")
+
+    expect(preRegisteredRows?.registrants.map((row) => row.id)).toEqual([preRegistered.id])
+    expect(walkInRows?.registrants.map((row) => row.id)).toEqual([walkIn.id])
+  })
+
   it("filters member and guest registrants by life stage and gender", async () => {
     const event = await seedEvent()
     const stage = await db.lifeStage.create({ data: { name: "Young Adults", order: 1 } })
