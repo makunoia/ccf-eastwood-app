@@ -9,7 +9,10 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { CheckinAttendeeRow } from "@/lib/checkin-stats"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
+import { ChevronDown } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { downloadCSV } from "@/lib/csv-export"
+import { ImportAttendanceWizard } from "./import-button"
 
 type TypeFilter = "all" | "member" | "guest" | "volunteer"
 
@@ -109,14 +112,17 @@ export function CheckinAttendeesTable({
   attendees,
   breakoutGroups,
   canExport,
+  canImport,
 }: {
   eventId: string
   attendees: Attendee[]
   breakoutGroups: { id: string; name: string }[]
   canExport: boolean
+  canImport: boolean
 }) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all")
   const [groupFilter, setGroupFilter] = useState("all")
+  const [importOpen, setImportOpen] = useState(false)
   const columns = useMemo(() => buildColumns(eventId), [eventId])
 
   const filtered = useMemo(
@@ -167,10 +173,15 @@ export function CheckinAttendeesTable({
               </SelectContent>
             </Select>
           )}
-          {canExport && (
-            <Button
-              variant="outline"
-              onClick={() =>
+          {(canImport || canExport) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline">Import / Export <ChevronDown /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {canImport && <DropdownMenuItem onSelect={() => setImportOpen(true)}>Import attendance</DropdownMenuItem>}
+                {canExport && <DropdownMenuItem
+              onSelect={() =>
                 downloadCSV(
                   "check-in-attendees",
                   ["Name", "Type", "Status", "Registration source", "Breakout group", "Checked in at"],
@@ -186,10 +197,13 @@ export function CheckinAttendeesTable({
               }
             >
               Export shown attendees
-            </Button>
+            </DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       </div>
+      {canImport && <ImportAttendanceWizard eventId={eventId} open={importOpen} onOpenChange={setImportOpen} />}
 
       {attendees.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">

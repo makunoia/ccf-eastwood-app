@@ -9,7 +9,6 @@ import { StatCard } from "@/components/session-stat-card"
 import { CheckinAttendeesTable } from "./checkin-attendees-table"
 import { auth } from "@/lib/auth"
 import { canExport, canImport } from "@/lib/permissions"
-import { ImportAttendanceButton } from "./import-button"
 
 export const metadata: Metadata = {
   title: "Check-in",
@@ -148,7 +147,6 @@ export default async function CheckinPage({
       />
 
       <div className="flex flex-1 flex-col gap-6 p-6">
-        {canImport(session, "Events") && <div><ImportAttendanceButton eventId={event.id} /></div>}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatCard
             label="Total"
@@ -179,6 +177,7 @@ export default async function CheckinPage({
           attendees={attendeeRows}
           breakoutGroups={breakoutGroups}
           canExport={canExport(session, "Events")}
+          canImport={canImport(session, "Events")}
         />
       </div>
     </>
