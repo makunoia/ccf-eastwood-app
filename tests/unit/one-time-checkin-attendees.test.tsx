@@ -31,6 +31,7 @@ describe("One-time check-in attendees", () => {
         eventId="event-1"
         breakoutGroups={[]}
         canExport={false}
+        canImport={false}
         attendees={[
           {
             ...base,
