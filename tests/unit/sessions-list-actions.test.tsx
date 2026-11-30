@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import {
   SessionsClient,
   type OccurrenceRow,
+  type OccurrenceSeriesGroup,
 } from "@/app/(event)/event/[id]/sessions/sessions-client"
 
 /**
@@ -88,10 +89,12 @@ function makeOccurrence(overrides: Partial<OccurrenceRow> = {}): OccurrenceRow {
 function renderSessions({
   eventType = "Recurring",
   occurrences = [makeOccurrence()],
+  seriesGroups = [],
   totalRegistrants = 40,
 }: {
   eventType?: string
   occurrences?: OccurrenceRow[]
+  seriesGroups?: OccurrenceSeriesGroup[]
   totalRegistrants?: number
 } = {}) {
   const recurring = eventType === "Recurring"
@@ -101,7 +104,7 @@ function renderSessions({
       eventName="Sunday Service"
       eventType={eventType}
       occurrences={recurring ? [] : occurrences}
-      seriesGroups={[]}
+      seriesGroups={seriesGroups}
       ungroupedOccurrences={recurring ? occurrences : []}
       seriesOptions={[]}
       canExport={false}
@@ -118,6 +121,54 @@ function openRowMenu() {
 }
 
 describe("sessions list", () => {
+  it("separates series sessions from standalone sessions into tabs", () => {
+    renderSessions({
+      occurrences: [
+        makeOccurrence({ id: "standalone", date: "2026-08-16T00:00:00.000Z", isStandalone: true }),
+      ],
+      seriesGroups: [
+        {
+          id: "series-1",
+          title: "August Run",
+          startDate: "2026-08-01T00:00:00.000Z",
+          endDate: "2026-08-31T00:00:00.000Z",
+          sessionCount: 1,
+          heldSessionCount: 1,
+          totalAttendance: 12,
+          averageAttendance: 12,
+          occurrences: [makeOccurrence({ seriesId: "series-1" })],
+        },
+      ],
+    })
+
+    expect(screen.getByRole("tab", { name: "Series" }).getAttribute("aria-selected")).toBe("true")
+    expect(screen.getByText("August Run")).toBeDefined()
+    expect(screen.queryByText("Sun, Aug 16, 2026")).toBeNull()
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Standalone" }), {
+      button: 0,
+      ctrlKey: false,
+    })
+
+    expect(screen.getByText("Standalone sessions")).toBeDefined()
+    expect(screen.getByText("Sun, Aug 16, 2026")).toBeDefined()
+    expect(screen.queryByText("August Run")).toBeNull()
+  })
+
+  it("keeps unassigned recurring sessions in the Series tab", () => {
+    renderSessions({ occurrences: [makeOccurrence({ isStandalone: false, seriesId: null })] })
+
+    expect(screen.getByText("Needs a series")).toBeDefined()
+    expect(screen.getByText("Sat, Aug 15, 2026")).toBeDefined()
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Standalone" }), {
+      button: 0,
+      ctrlKey: false,
+    })
+    expect(screen.getByText("No standalone sessions.")).toBeDefined()
+    expect(screen.queryByText("Sat, Aug 15, 2026")).toBeNull()
+  })
+
   it("renders no table — the list is plain rows", () => {
     const { container } = renderSessions()
     expect(container.querySelector("table")).toBeNull()
@@ -177,6 +228,20 @@ describe("sessions list", () => {
     openRowMenu()
     expect(await screen.findByRole("menuitem", { name: "Manage session" })).toBeDefined()
     expect(await screen.findByRole("menuitem", { name: "Delete session" })).toBeDefined()
+  })
+
+  it("names a standalone session explicitly before deletion", async () => {
+    renderSessions({ occurrences: [makeOccurrence({ isStandalone: true })] })
+
+    openRowMenu()
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete session" }))
+
+    expect(
+      screen.getByRole("heading", { name: "Delete standalone session" }),
+    ).toBeDefined()
+    expect(
+      screen.getByRole("button", { name: "Delete standalone session" }),
+    ).toBeDefined()
   })
 
   it("names the row in the menu trigger, so the label survives a list of them", () => {

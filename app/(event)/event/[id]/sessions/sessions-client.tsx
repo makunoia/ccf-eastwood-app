@@ -53,6 +53,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   createOccurrence,
   createOccurrenceSeries,
@@ -139,6 +140,8 @@ type SeriesFormState = {
   endDate: string
 }
 
+type RecurringSessionTab = "series" | "standalone"
+
 function formatDateRange(startIso: string, endIso: string): string {
   const start = new Date(startIso)
   const end = new Date(endIso)
@@ -170,14 +173,6 @@ function getSeriesOptionsForDate(date: string, options: OccurrenceSeriesOption[]
   })
 }
 
-function groupingBadge(occurrence: OccurrenceRow) {
-  if (occurrence.isStandalone) {
-    return <Badge variant="outline">Stand-alone</Badge>
-  }
-
-  return null
-}
-
 /**
  * One session.
  *
@@ -203,7 +198,6 @@ function SessionCard({
   eventId,
   isRecurring,
   occurrence,
-  showGroupingStatus,
   today,
   totalRegistrants,
   togglingId,
@@ -215,7 +209,6 @@ function SessionCard({
   eventId: string
   isRecurring: boolean
   occurrence: OccurrenceRow
-  showGroupingStatus: boolean
   today: string
   totalRegistrants: number
   togglingId: string | null
@@ -259,7 +252,6 @@ function SessionCard({
                 <IconUsers className="size-3.5 shrink-0" />
                 {formatAttendanceCount(occurrence.attendeeCount)}
               </span>
-              {showGroupingStatus ? groupingBadge(occurrence) : null}
             </div>
           </div>
           <div className="flex shrink-0 items-start gap-3">
@@ -341,7 +333,6 @@ function OccurrenceList({
   eventId,
   isRecurring,
   occurrences,
-  showGroupingStatus,
   today,
   totalRegistrants,
   togglingId,
@@ -353,7 +344,6 @@ function OccurrenceList({
   eventId: string
   isRecurring: boolean
   occurrences: OccurrenceRow[]
-  showGroupingStatus: boolean
   today: string
   totalRegistrants: number
   togglingId: string | null
@@ -370,7 +360,6 @@ function OccurrenceList({
           eventId={eventId}
           isRecurring={isRecurring}
           occurrence={occurrence}
-          showGroupingStatus={showGroupingStatus}
           today={today}
           totalRegistrants={totalRegistrants}
           togglingId={togglingId}
@@ -411,6 +400,21 @@ export function SessionsClient({
   const isRecurring = eventType === "Recurring"
   const title = isRecurring ? "Sessions" : "Days"
   const hasRecurringContent = seriesGroups.length > 0 || ungroupedOccurrences.length > 0
+
+  const standaloneOccurrences = React.useMemo(
+    () => ungroupedOccurrences.filter((occurrence) => occurrence.isStandalone),
+    [ungroupedOccurrences],
+  )
+  const unassignedSeriesOccurrences = React.useMemo(
+    () => ungroupedOccurrences.filter((occurrence) => !occurrence.isStandalone),
+    [ungroupedOccurrences],
+  )
+  const [recurringSessionTab, setRecurringSessionTab] =
+    React.useState<RecurringSessionTab>(() =>
+      seriesGroups.length > 0 || unassignedSeriesOccurrences.length > 0
+        ? "series"
+        : "standalone",
+    )
 
   const [sessionDialogOpen, setSessionDialogOpen] = React.useState(false)
   const [sessionDate, setSessionDate] = React.useState("")
@@ -456,6 +460,12 @@ export function SessionsClient({
     setSessionDate("")
     setSessionStandalone(false)
     setSessionSeriesMode("auto")
+  }
+
+  function openCreateSessionDialog() {
+    setSessionStandalone(recurringSessionTab === "standalone")
+    setSessionSeriesMode("auto")
+    setSessionDialogOpen(true)
   }
 
   function openCreateSeriesDialog() {
@@ -519,6 +529,7 @@ export function SessionsClient({
 
     if (result.success) {
       toast.success("Session added")
+      setRecurringSessionTab(sessionStandalone ? "standalone" : "series")
       setSessionDialogOpen(false)
       resetSessionForm()
       router.refresh()
@@ -536,6 +547,7 @@ export function SessionsClient({
 
     if (result.success) {
       toast.success(editingSeries ? "Series updated" : "Series added")
+      setRecurringSessionTab("series")
       setSeriesDialogOpen(false)
       setEditingSeries(null)
       router.refresh()
@@ -556,6 +568,7 @@ export function SessionsClient({
 
     if (result.success) {
       toast.success("Session updated")
+      setRecurringSessionTab(manageStandalone ? "standalone" : "series")
       setOccurrenceToManage(null)
       router.refresh()
     } else {
@@ -661,6 +674,10 @@ export function SessionsClient({
       ]
     : []
 
+  const occurrenceToDeleteSeriesTitle = occurrenceToDelete?.seriesId
+    ? seriesGroups.find((series) => series.id === occurrenceToDelete.seriesId)?.title ?? null
+    : null
+
   return (
     <div className="flex flex-1 flex-col gap-4 p-6">
       <PageHeader
@@ -673,7 +690,7 @@ export function SessionsClient({
                   ? {
                       label: "Add Session",
                       icon: <IconCalendarPlus className="size-4" />,
-                      onSelect: () => setSessionDialogOpen(true),
+                      onSelect: openCreateSessionDialog,
                     }
                   : undefined
               }
@@ -716,7 +733,6 @@ export function SessionsClient({
             eventId={eventId}
             isRecurring={false}
             occurrences={occurrences}
-            showGroupingStatus={false}
             today={today}
             totalRegistrants={totalRegistrants}
             togglingId={togglingId}
@@ -728,12 +744,24 @@ export function SessionsClient({
         </div>
       ) : null}
 
-      {isRecurring ? (
-        /* Sections, not cards. Each session is a card now, and a card holding
-           cards is a border inside a border — the nesting DESIGN.md rules out.
-           A heading with generous space above it groups just as well and takes a
-           whole layer of chrome off the page. */
-        <div className="w-full max-w-3xl space-y-10">
+      {isRecurring && hasRecurringContent ? (
+        <Tabs
+          value={recurringSessionTab}
+          onValueChange={(value) => setRecurringSessionTab(value as RecurringSessionTab)}
+          className="w-full max-w-3xl gap-0"
+        >
+          <TabsList variant="line" aria-label="Session type">
+            <TabsTrigger value="series" className="after:-bottom-px">
+              Series
+            </TabsTrigger>
+            <TabsTrigger value="standalone" className="after:-bottom-px">
+              Standalone
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Sections, not cards. Each session is already a card, so the series
+              heading supplies the grouping without adding nested chrome. */}
+          <TabsContent value="series" className="mt-5 space-y-10">
           {seriesGroups.map((series) => (
             <section key={series.id} className="space-y-3">
               <div className="flex items-start justify-between gap-3">
@@ -789,7 +817,6 @@ export function SessionsClient({
                   eventId={eventId}
                   isRecurring
                   occurrences={series.occurrences}
-                  showGroupingStatus={false}
                   today={today}
                   totalRegistrants={totalRegistrants}
                   togglingId={togglingId}
@@ -802,23 +829,21 @@ export function SessionsClient({
             </section>
           ))}
 
-          {ungroupedOccurrences.length > 0 ? (
+          {unassignedSeriesOccurrences.length > 0 ? (
             <section className="space-y-3">
               <div className="space-y-1">
-                <h2 className="font-semibold">Ungrouped Sessions</h2>
+                <h2 className="font-semibold">Needs a series</h2>
                 <p className="text-sm text-muted-foreground">
-                  Includes special stand-alone sessions and recurring dates not yet
-                  assigned to a series.
+                  Recurring sessions that have not been assigned to a series yet.
                 </p>
               </div>
               <p className="text-sm text-muted-foreground">
-                {listSummary(ungroupedOccurrences, "session")}
+                {listSummary(unassignedSeriesOccurrences, "session")}
               </p>
               <OccurrenceList
                 eventId={eventId}
                 isRecurring
-                occurrences={ungroupedOccurrences}
-                showGroupingStatus
+                occurrences={unassignedSeriesOccurrences}
                 today={today}
                 totalRegistrants={totalRegistrants}
                 togglingId={togglingId}
@@ -829,7 +854,54 @@ export function SessionsClient({
               />
             </section>
           ) : null}
-        </div>
+
+          {seriesGroups.length === 0 && unassignedSeriesOccurrences.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
+              <IconStack2 className="size-8" />
+              <p className="text-sm">No series yet.</p>
+              <p className="max-w-sm text-xs">
+                Add a series to group sessions that follow the same recurring schedule.
+              </p>
+            </div>
+          ) : null}
+          </TabsContent>
+
+          <TabsContent value="standalone" className="mt-5 space-y-3">
+            {standaloneOccurrences.length > 0 ? (
+              <>
+                <div className="space-y-1">
+                  <h2 className="font-semibold">Standalone sessions</h2>
+                  <p className="text-sm text-muted-foreground">
+                    One-off sessions kept outside every recurring series.
+                  </p>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {listSummary(standaloneOccurrences, "session")}
+                </p>
+                <OccurrenceList
+                  eventId={eventId}
+                  isRecurring
+                  occurrences={standaloneOccurrences}
+                  today={today}
+                  totalRegistrants={totalRegistrants}
+                  togglingId={togglingId}
+                  deletingId={deletingId}
+                  onToggleOpen={handleToggleOpen}
+                  onManage={openManageDialog}
+                  onDelete={setOccurrenceToDelete}
+                />
+              </>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
+                <IconCalendarPlus className="size-8" />
+                <p className="text-sm">No standalone sessions.</p>
+                <p className="max-w-sm text-xs">
+                  Standalone sessions are one-off dates that do not belong to a series.
+                </p>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       ) : null}
 
       <Dialog
@@ -843,7 +915,7 @@ export function SessionsClient({
           <DialogHeader>
             <DialogTitle>Add Session</DialogTitle>
             <DialogDescription>
-              Add a recurring session and optionally keep it stand-alone.
+              Add a session to a recurring series or keep it as a standalone one-off.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -858,7 +930,7 @@ export function SessionsClient({
             </div>
             <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
               <div className="space-y-1">
-                <Label htmlFor="session-standalone">Stand-alone session</Label>
+                <Label htmlFor="session-standalone">Standalone session</Label>
                 <p className="text-xs text-muted-foreground">
                   Use this for one-off specials like anniversaries or collaborations.
                 </p>
@@ -987,7 +1059,7 @@ export function SessionsClient({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
               <div className="space-y-1">
-                <Label htmlFor="manage-standalone">Stand-alone session</Label>
+                <Label htmlFor="manage-standalone">Standalone session</Label>
                 <p className="text-xs text-muted-foreground">
                   Keep this session outside any recurring series.
                 </p>
@@ -1040,14 +1112,19 @@ export function SessionsClient({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete session</DialogTitle>
+            <DialogTitle>
+              Delete {occurrenceToDelete?.isStandalone ? "standalone session" : "session"}
+            </DialogTitle>
             <DialogDescription>
               {occurrenceToDelete ? (
                 <>
-                  Delete{" "}
+                  Delete {occurrenceToDelete.isStandalone ? "the standalone session " : ""}
                   <span className="font-medium">
                     {formatOccurrenceDate(occurrenceToDelete.date)}
                   </span>
+                  {occurrenceToDeleteSeriesTitle ? (
+                    <> from <span className="font-medium">{occurrenceToDeleteSeriesTitle}</span></>
+                  ) : null}
                   ? This will also remove {occurrenceToDelete.attendeeCount} attendance
                   {occurrenceToDelete.attendeeCount === 1 ? " record" : " records"} and any
                   sub-facilitator assignments for this session.
@@ -1068,7 +1145,11 @@ export function SessionsClient({
               onClick={handleDeleteSession}
               disabled={occurrenceToDelete === null || deletingId !== null}
             >
-              {deletingId !== null ? "Deleting…" : "Delete"}
+              {deletingId !== null
+                ? "Deleting…"
+                : occurrenceToDelete?.isStandalone
+                  ? "Delete standalone session"
+                  : "Delete session"}
             </Button>
           </DialogFooter>
         </DialogContent>
