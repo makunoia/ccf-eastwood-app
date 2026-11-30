@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { db } from "@/lib/db"
 import { personTitle } from "@/lib/metadata"
 import { auth } from "@/lib/auth"
-import { canWrite } from "@/lib/permissions"
+import { canAccessEvent, canRead, canWrite, isSuperAdmin } from "@/lib/permissions"
 import type { FamilyRoleValue } from "@/lib/validations/family"
 import { findSpouse } from "@/lib/family-links"
 import { MemberForm } from "../member-form"
@@ -14,6 +14,10 @@ import { MemberSmallGroups } from "./member-small-groups"
 import { MemberMatchSection } from "./member-match-section"
 import { MemberTransferControls } from "./member-transfer-controls"
 import { MemberActivityLog, type MemberActivityEntry } from "./member-activity-log"
+import {
+  MemberMinistryInvolvement,
+  type MemberMinistryInvolvementRow,
+} from "./member-ministry-involvement"
 import { type MemberRow } from "../columns"
 
 function addOneHour(time: string): string {
@@ -182,6 +186,51 @@ async function getMemberEventRegistrations(memberId: string) {
         include: {
           _count: { select: { occurrences: true } },
           ministries: { include: { ministry: { select: { name: true } } } },
+        },
+      },
+    },
+  })
+}
+
+async function getMemberMinistryInvolvement(memberId: string) {
+  return db.volunteer.findMany({
+    where: { memberId },
+    orderBy: [{ event: { startDate: "desc" } }, { createdAt: "desc" }],
+    select: {
+      id: true,
+      status: true,
+      event: {
+        select: {
+          id: true,
+          name: true,
+          startDate: true,
+          allMinistries: true,
+          ministries: {
+            orderBy: { ministry: { name: "asc" } },
+            select: { ministry: { select: { id: true, name: true } } },
+          },
+        },
+      },
+      committee: { select: { name: true } },
+      preferredRole: { select: { name: true } },
+      assignedRole: { select: { name: true } },
+      signUpCluster: {
+        select: {
+          id: true,
+          name: true,
+          events: { select: { eventId: true } },
+        },
+      },
+      clusterParticipations: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          cluster: {
+            select: {
+              id: true,
+              name: true,
+              events: { select: { eventId: true } },
+            },
+          },
         },
       },
     },
@@ -378,20 +427,79 @@ export default async function MemberDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const [session, member, lifeStages, ageRanges, registrations, smallGroupInfo, activityEntries, allSmallGroups, families, spouse] = await Promise.all([
+  const [
+    session,
+    member,
+    lifeStages,
+    ageRanges,
+    registrations,
+    ministryInvolvement,
+    smallGroupInfo,
+    activityEntries,
+    allSmallGroups,
+    families,
+    spouse,
+  ] = await Promise.all([
     auth(),
     getMember(id),
     getLifeStages(),
     getAgeRanges(),
     getMemberEventRegistrations(id),
+    getMemberMinistryInvolvement(id),
     getMemberSmallGroupInfo(id),
     getMemberActivityData(id),
-    db.smallGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.smallGroup.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
     getMemberFamilies(id),
     findSpouse(id),
   ])
 
   if (!member) notFound()
+
+  const canViewMinistryInvolvement = canRead(session, "Volunteers")
+  const ministryRows: MemberMinistryInvolvementRow[] = (canViewMinistryInvolvement
+    ? ministryInvolvement
+    : []
+  ).map((record) => {
+    const clusters = new Map<string, { id: string; name: string; canOpen: boolean }>()
+    const addCluster = (cluster: {
+      id: string
+      name: string
+      events: { eventId: string }[]
+    }) => {
+      clusters.set(cluster.id, {
+        id: cluster.id,
+        name: cluster.name,
+        canOpen:
+          isSuperAdmin(session) ||
+          cluster.events.some(({ eventId }) => canAccessEvent(session, eventId)),
+      })
+    }
+
+    if (record.signUpCluster) addCluster(record.signUpCluster)
+    for (const participation of record.clusterParticipations) {
+      addCluster(participation.cluster)
+    }
+
+    return {
+      id: record.id,
+      status: record.status,
+      event: {
+        id: record.event.id,
+        name: record.event.name,
+        startDate: record.event.startDate,
+        allMinistries: record.event.allMinistries,
+      },
+      ministries: record.event.ministries.map(({ ministry }) => ministry),
+      committee: record.committee,
+      preferredRole: record.preferredRole,
+      assignedRole: record.assignedRole,
+      clusters: [...clusters.values()],
+      canOpenEvent: canAccessEvent(session, record.event.id),
+    }
+  })
 
   return (
     <MemberForm
@@ -399,6 +507,12 @@ export default async function MemberDetailPage({
       ageRanges={ageRanges}
       groupStatus={smallGroupInfo?.memberOf?.groupStatus ?? null}
       eventHistory={<MemberEventHistory registrations={registrations} />}
+      ministries={canViewMinistryInvolvement ? (
+        <MemberMinistryInvolvement
+          rows={ministryRows}
+          canOpenMinistries={canRead(session, "Ministries")}
+        />
+      ) : undefined}
       activityHistory={<MemberActivityLog entries={activityEntries} />}
       family={
         <MemberFamilySection

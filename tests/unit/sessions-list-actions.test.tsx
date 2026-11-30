@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from "vitest"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 
 import {
   SessionsClient,
   type OccurrenceRow,
   type OccurrenceSeriesGroup,
+  type OccurrenceSeriesOption,
 } from "@/app/(event)/event/[id]/sessions/sessions-client"
 
 /**
@@ -28,10 +29,18 @@ import {
 /** The `today` the list is rendered against; occurrence dates are UTC days. */
 const TODAY = "2026-08-22"
 
-const { setOccurrenceCheckinOpen } = vi.hoisted(() => ({
+const { createOccurrence, setOccurrenceCheckinOpen, updateOccurrenceGrouping } = vi.hoisted(() => ({
+  createOccurrence: vi.fn(async () => ({
+    success: true as const,
+    data: { id: "new-occurrence", seriesId: null },
+  })),
   setOccurrenceCheckinOpen: vi.fn(async () => ({
     success: true as const,
     data: { walkInChanged: false },
+  })),
+  updateOccurrenceGrouping: vi.fn(async () => ({
+    success: true as const,
+    data: { seriesId: null },
   })),
 }))
 
@@ -41,11 +50,11 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/app/(dashboard)/events/actions", () => ({
   setOccurrenceCheckinOpen,
-  createOccurrence: vi.fn(async () => ({ success: true })),
+  createOccurrence,
   createOccurrenceSeries: vi.fn(async () => ({ success: true })),
   deleteOccurrence: vi.fn(async () => ({ success: true })),
   deleteOccurrenceSeries: vi.fn(async () => ({ success: true })),
-  updateOccurrenceGrouping: vi.fn(async () => ({ success: true })),
+  updateOccurrenceGrouping,
   updateOccurrenceSeries: vi.fn(async () => ({ success: true })),
 }))
 
@@ -90,11 +99,13 @@ function renderSessions({
   eventType = "Recurring",
   occurrences = [makeOccurrence()],
   seriesGroups = [],
+  seriesOptions = [],
   totalRegistrants = 40,
 }: {
   eventType?: string
   occurrences?: OccurrenceRow[]
   seriesGroups?: OccurrenceSeriesGroup[]
+  seriesOptions?: OccurrenceSeriesOption[]
   totalRegistrants?: number
 } = {}) {
   const recurring = eventType === "Recurring"
@@ -106,7 +117,7 @@ function renderSessions({
       occurrences={recurring ? [] : occurrences}
       seriesGroups={seriesGroups}
       ungroupedOccurrences={recurring ? occurrences : []}
-      seriesOptions={[]}
+      seriesOptions={seriesOptions}
       canExport={false}
       totalRegistrants={totalRegistrants}
       today={TODAY}
@@ -155,18 +166,57 @@ describe("sessions list", () => {
     expect(screen.queryByText("August Run")).toBeNull()
   })
 
-  it("keeps unassigned recurring sessions in the Series tab", () => {
+  it("places sessions without a series in the Standalone tab automatically", () => {
     renderSessions({ occurrences: [makeOccurrence({ isStandalone: false, seriesId: null })] })
 
-    expect(screen.getByText("Needs a series")).toBeDefined()
+    expect(
+      screen.getByRole("tab", { name: "Standalone" }).getAttribute("aria-selected"),
+    ).toBe("true")
+    expect(screen.queryByText("Needs a series")).toBeNull()
     expect(screen.getByText("Sat, Aug 15, 2026")).toBeDefined()
+  })
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Standalone" }), {
-      button: 0,
-      ctrlKey: false,
+  it("uses the server's grouping result when auto-assignment props are stale", async () => {
+    createOccurrence.mockResolvedValueOnce({
+      success: true,
+      data: { id: "new-occurrence", seriesId: null },
     })
-    expect(screen.getByText("No standalone sessions.")).toBeDefined()
-    expect(screen.queryByText("Sat, Aug 15, 2026")).toBeNull()
+    renderSessions({
+      occurrences: [],
+      seriesGroups: [
+        {
+          id: "series-1",
+          title: "August Run",
+          startDate: "2026-08-01T00:00:00.000Z",
+          endDate: "2026-08-31T00:00:00.000Z",
+          sessionCount: 0,
+          heldSessionCount: 0,
+          totalAttendance: 0,
+          averageAttendance: 0,
+          occurrences: [],
+        },
+      ],
+      seriesOptions: [
+        {
+          id: "series-1",
+          title: "August Run",
+          startDate: "2026-08-01T00:00:00.000Z",
+          endDate: "2026-08-31T00:00:00.000Z",
+        },
+      ],
+    })
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Add Session" })[0]!)
+    const dialog = screen.getByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText("Date"), {
+      target: { value: "2026-08-22" },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add Session" }))
+
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Standalone" }).getAttribute("aria-selected"))
+        .toBe("true"),
+    )
   })
 
   it("renders no table — the list is plain rows", () => {
@@ -230,8 +280,8 @@ describe("sessions list", () => {
     expect(await screen.findByRole("menuitem", { name: "Delete session" })).toBeDefined()
   })
 
-  it("names a standalone session explicitly before deletion", async () => {
-    renderSessions({ occurrences: [makeOccurrence({ isStandalone: true })] })
+  it("names any session without a series explicitly before deletion", async () => {
+    renderSessions({ occurrences: [makeOccurrence({ isStandalone: false, seriesId: null })] })
 
     openRowMenu()
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete session" }))
@@ -242,6 +292,17 @@ describe("sessions list", () => {
     expect(
       screen.getByRole("button", { name: "Delete standalone session" }),
     ).toBeDefined()
+  })
+
+  it("manages a session without a series as standalone", async () => {
+    renderSessions({ occurrences: [makeOccurrence({ isStandalone: false, seriesId: null })] })
+
+    openRowMenu()
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Manage session" }))
+
+    expect(
+      screen.getByRole("switch", { name: "Standalone session" }).getAttribute("aria-checked"),
+    ).toBe("true")
   })
 
   it("names the row in the menu trigger, so the label survives a list of them", () => {

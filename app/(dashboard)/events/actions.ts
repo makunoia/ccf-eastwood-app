@@ -1037,7 +1037,7 @@ export async function unmarkRegistrantAttended(
 export async function createOccurrence(
   eventId: string,
   raw: string | z.input<typeof occurrenceFormSchema>
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string; seriesId: string | null }>> {
   const authError = await requireWrite()
   if (authError) return { success: false, error: authError.error }
 
@@ -1097,7 +1097,7 @@ export async function createOccurrence(
       select: { id: true },
     })
     revalidateRecurringEventPaths(eventId, occurrence.id)
-    return { success: true, data: { id: occurrence.id } }
+    return { success: true, data: { id: occurrence.id, seriesId } }
   } catch {
     return { success: false, error: "Failed to create session" }
   }
@@ -1288,7 +1288,7 @@ export async function updateOccurrenceGrouping(
   occurrenceId: string,
   eventId: string,
   raw: z.input<typeof occurrenceGroupingSchema>,
-): Promise<ActionResult> {
+): Promise<ActionResult<{ seriesId: string | null }>> {
   const authError = await requireWrite()
   if (authError) return { success: false, error: authError.error }
 
@@ -1328,7 +1328,7 @@ export async function updateOccurrenceGrouping(
         },
       })
       revalidateRecurringEventPaths(eventId, occurrenceId)
-      return { success: true, data: undefined }
+      return { success: true, data: { seriesId: null } }
     }
 
     const allSeries = await getEventSeries(eventId)
@@ -1361,7 +1361,7 @@ export async function updateOccurrenceGrouping(
     })
 
     revalidateRecurringEventPaths(eventId, occurrenceId)
-    return { success: true, data: undefined }
+    return { success: true, data: { seriesId: nextSeriesId } }
   } catch {
     return { success: false, error: "Failed to update session" }
   }

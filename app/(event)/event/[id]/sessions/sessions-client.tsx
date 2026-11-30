@@ -401,19 +401,13 @@ export function SessionsClient({
   const title = isRecurring ? "Sessions" : "Days"
   const hasRecurringContent = seriesGroups.length > 0 || ungroupedOccurrences.length > 0
 
-  const standaloneOccurrences = React.useMemo(
-    () => ungroupedOccurrences.filter((occurrence) => occurrence.isStandalone),
-    [ungroupedOccurrences],
-  )
-  const unassignedSeriesOccurrences = React.useMemo(
-    () => ungroupedOccurrences.filter((occurrence) => !occurrence.isStandalone),
-    [ungroupedOccurrences],
-  )
+  // The tabs describe where a session lives, not why it got there. A session
+  // without a series belongs in Standalone whether it was explicitly marked as
+  // one-off or simply had no matching series when it was created.
+  const standaloneOccurrences = ungroupedOccurrences
   const [recurringSessionTab, setRecurringSessionTab] =
     React.useState<RecurringSessionTab>(() =>
-      seriesGroups.length > 0 || unassignedSeriesOccurrences.length > 0
-        ? "series"
-        : "standalone",
+      seriesGroups.length > 0 ? "series" : "standalone",
     )
 
   const [sessionDialogOpen, setSessionDialogOpen] = React.useState(false)
@@ -490,7 +484,7 @@ export function SessionsClient({
 
   function openManageDialog(occurrence: OccurrenceRow) {
     setOccurrenceToManage(occurrence)
-    setManageStandalone(occurrence.isStandalone)
+    setManageStandalone(occurrence.seriesId === null)
     setManageSeriesMode(occurrence.seriesId ?? "auto")
   }
 
@@ -529,7 +523,7 @@ export function SessionsClient({
 
     if (result.success) {
       toast.success("Session added")
-      setRecurringSessionTab(sessionStandalone ? "standalone" : "series")
+      setRecurringSessionTab(result.data.seriesId ? "series" : "standalone")
       setSessionDialogOpen(false)
       resetSessionForm()
       router.refresh()
@@ -568,7 +562,7 @@ export function SessionsClient({
 
     if (result.success) {
       toast.success("Session updated")
-      setRecurringSessionTab(manageStandalone ? "standalone" : "series")
+      setRecurringSessionTab(result.data.seriesId ? "series" : "standalone")
       setOccurrenceToManage(null)
       router.refresh()
     } else {
@@ -677,6 +671,7 @@ export function SessionsClient({
   const occurrenceToDeleteSeriesTitle = occurrenceToDelete?.seriesId
     ? seriesGroups.find((series) => series.id === occurrenceToDelete.seriesId)?.title ?? null
     : null
+  const occurrenceToDeleteIsStandalone = occurrenceToDelete?.seriesId === null
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-6">
@@ -829,33 +824,7 @@ export function SessionsClient({
             </section>
           ))}
 
-          {unassignedSeriesOccurrences.length > 0 ? (
-            <section className="space-y-3">
-              <div className="space-y-1">
-                <h2 className="font-semibold">Needs a series</h2>
-                <p className="text-sm text-muted-foreground">
-                  Recurring sessions that have not been assigned to a series yet.
-                </p>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {listSummary(unassignedSeriesOccurrences, "session")}
-              </p>
-              <OccurrenceList
-                eventId={eventId}
-                isRecurring
-                occurrences={unassignedSeriesOccurrences}
-                today={today}
-                totalRegistrants={totalRegistrants}
-                togglingId={togglingId}
-                deletingId={deletingId}
-                onToggleOpen={handleToggleOpen}
-                onManage={openManageDialog}
-                onDelete={setOccurrenceToDelete}
-              />
-            </section>
-          ) : null}
-
-          {seriesGroups.length === 0 && unassignedSeriesOccurrences.length === 0 ? (
+          {seriesGroups.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
               <IconStack2 className="size-8" />
               <p className="text-sm">No series yet.</p>
@@ -872,7 +841,7 @@ export function SessionsClient({
                 <div className="space-y-1">
                   <h2 className="font-semibold">Standalone sessions</h2>
                   <p className="text-sm text-muted-foreground">
-                    One-off sessions kept outside every recurring series.
+                    Sessions that are not part of a recurring series.
                   </p>
                 </div>
                 <p className="text-sm text-muted-foreground">
@@ -1113,12 +1082,12 @@ export function SessionsClient({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              Delete {occurrenceToDelete?.isStandalone ? "standalone session" : "session"}
+              Delete {occurrenceToDeleteIsStandalone ? "standalone session" : "session"}
             </DialogTitle>
             <DialogDescription>
               {occurrenceToDelete ? (
                 <>
-                  Delete {occurrenceToDelete.isStandalone ? "the standalone session " : ""}
+                  Delete {occurrenceToDeleteIsStandalone ? "the standalone session " : ""}
                   <span className="font-medium">
                     {formatOccurrenceDate(occurrenceToDelete.date)}
                   </span>
@@ -1147,7 +1116,7 @@ export function SessionsClient({
             >
               {deletingId !== null
                 ? "Deleting…"
-                : occurrenceToDelete?.isStandalone
+                : occurrenceToDeleteIsStandalone
                   ? "Delete standalone session"
                   : "Delete session"}
             </Button>

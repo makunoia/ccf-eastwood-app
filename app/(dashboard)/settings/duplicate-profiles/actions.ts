@@ -15,6 +15,8 @@ type DuplicateRecord = {
   id: string
   firstName: string
   lastName: string
+  email: string | null
+  phone: string | null
   recordType: "member" | "guest"
   activity: RecordActivity
 }
@@ -187,20 +189,16 @@ export async function getDuplicateProfiles(): Promise<ActionResult<DuplicateGrou
     // the UI shows a real name rather than the sorted, de-accented key.
     const nameMap = new Map<string, { value: string; records: DuplicateRecord[] }>()
 
-    function index(
-      base: Omit<DuplicateRecord, "activity">,
-      phone: string | null,
-      email: string | null,
-    ) {
+    function index(base: Omit<DuplicateRecord, "activity">) {
       // Counts are attached in one scoped pass once the groups are known — see
       // `loadActivity`. Until then every record carries the empty placeholder.
       const record: DuplicateRecord = { ...base, activity: EMPTY_ACTIVITY }
-      if (phone) {
-        const key = phone.trim().toLowerCase()
+      if (record.phone) {
+        const key = record.phone.trim().toLowerCase()
         phoneMap.set(key, [...(phoneMap.get(key) ?? []), record])
       }
-      if (email) {
-        const key = email.trim().toLowerCase()
+      if (record.email) {
+        const key = record.email.trim().toLowerCase()
         emailMap.set(key, [...(emailMap.get(key) ?? []), record])
       }
       const nameKey = personNameKey(record.firstName, record.lastName)
@@ -212,19 +210,25 @@ export async function getDuplicateProfiles(): Promise<ActionResult<DuplicateGrou
     }
 
     for (const m of members) {
-      index(
-        { id: m.id, firstName: m.firstName, lastName: m.lastName, recordType: "member" },
-        m.phone,
-        m.email,
-      )
+      index({
+        id: m.id,
+        firstName: m.firstName,
+        lastName: m.lastName,
+        email: m.email,
+        phone: m.phone,
+        recordType: "member",
+      })
     }
 
     for (const g of guests) {
-      index(
-        { id: g.id, firstName: g.firstName, lastName: g.lastName, recordType: "guest" },
-        g.phone,
-        g.email,
-      )
+      index({
+        id: g.id,
+        firstName: g.firstName,
+        lastName: g.lastName,
+        email: g.email,
+        phone: g.phone,
+        recordType: "guest",
+      })
     }
 
     const groups: DuplicateGroup[] = []
