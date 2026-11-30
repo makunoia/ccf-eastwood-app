@@ -94,7 +94,7 @@ function buildColumns({
     },
     {
       id: "attendanceRate", sortDescFirst: false, accessorFn: (row) => row.attendance?.attendanceRate ?? undefined,
-      header: () => <Tooltip><TooltipTrigger asChild><button type="button" className="text-left underline decoration-dotted underline-offset-4" aria-label="Attendance rate explanation">Attendance rate</button></TooltipTrigger><TooltipContent className="max-w-xs">Share of recorded sessions attended from signup through yesterday in Manila. Attendance counts and last attended include today. Volunteer-only visits and session registrations do not count.</TooltipContent></Tooltip>,
+      header: () => <Tooltip><TooltipTrigger asChild><button type="button" className="text-left underline decoration-dotted underline-offset-4" aria-label="Attendance rate explanation">Attendance rate</button></TooltipTrigger><TooltipContent className="max-w-xs">Share of recorded sessions attended from signup through yesterday in Manila. Attendance counts and last attended include today. Volunteer-only visits and pre-registrations do not count.</TooltipContent></Tooltip>,
       meta: { label: "Attendance rate", width: "narrow", align: "right" },
       sortUndefined: "last",
       cell: ({ row }) => row.original.attendance?.attendanceRate == null ? blank : `${Math.round(row.original.attendance.attendanceRate * 100)}%`,

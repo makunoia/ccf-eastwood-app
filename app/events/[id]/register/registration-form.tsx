@@ -337,7 +337,7 @@ function SessionRegistrationCard({ targets }: { targets?: SessionTarget[] | null
   if (!targets?.length) return null
 
   return (
-    <Card role="status" aria-label="Session registration" className="py-4">
+    <Card role="status" aria-label="Pre-registration" className="py-4">
       <CardHeader className="gap-2">
         <p className="text-sm font-medium text-muted-foreground">
           Registering for

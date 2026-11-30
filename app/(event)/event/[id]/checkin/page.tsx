@@ -11,6 +11,8 @@ import { auth } from "@/lib/auth"
 import { canExport, canImport } from "@/lib/permissions"
 import { ImportAttendanceButton } from "./import-button"
 import Link from "next/link"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { PreRegistrationRoster } from "@/components/events/pre-registration-roster"
 
 export const metadata: Metadata = {
   title: "Check-in",
@@ -56,7 +58,20 @@ async function getCheckinData(eventId: string) {
         },
       }),
       db.volunteer.findMany({ where: { eventId }, select: { memberId: true } }),
-      db.eventRegistrant.findMany({ where: { eventId }, select: { id: true, registrationSource: true, attendedAt: true } }),
+      db.eventRegistrant.findMany({
+        where: { eventId },
+        select: {
+          id: true,
+          memberId: true,
+          guestId: true,
+          firstName: true,
+          lastName: true,
+          registrationSource: true,
+          attendedAt: true,
+          member: { select: { firstName: true, lastName: true } },
+          guest: { select: { firstName: true, lastName: true } },
+        },
+      }),
       db.breakoutGroup.findMany({ where: { eventId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     ])
 
@@ -76,6 +91,23 @@ export default async function CheckinPage({
   const { event, attendedRegistrants, attendedVolunteers, eventVolunteers, registrations, breakoutGroups } = data
   const preRegistered = registrations.filter((r) => r.registrationSource === "PreRegistration")
   const preRegisteredPresent = preRegistered.filter((r) => r.attendedAt !== null).length
+  const preRegistrationRows = preRegistered.map((registrant) => {
+    const profile = registrant.member ?? registrant.guest
+    const name = profile
+      ? `${profile.firstName} ${profile.lastName}`.trim()
+      : `${registrant.firstName ?? ""} ${registrant.lastName ?? ""}`.trim()
+    return {
+      registrantId: registrant.id,
+      personKey: registrant.memberId
+        ? `member:${registrant.memberId}`
+        : registrant.guestId
+          ? `guest:${registrant.guestId}`
+          : `registrant:${registrant.id}`,
+      name: name || "Unknown",
+      isMember: !!registrant.memberId,
+      checkedIn: registrant.attendedAt !== null,
+    }
+  })
   const groupsByRegistrant = new Map(attendedRegistrants.map((r) => [r.id, r.breakoutGroupMemberships]))
   const sourceByRegistrant = new Map(attendedRegistrants.map((r) => [r.id, r.registrationSource]))
 
@@ -159,11 +191,28 @@ export default async function CheckinPage({
         </div>
         <p className="text-xs text-muted-foreground">Older registration sources may be estimated from registration and check-in times.</p>
         <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-          <Link className="underline underline-offset-4" href={`/event/${id}/registrants?source=pre-registered`}>View pre-registered</Link>
-          <Link className="underline underline-offset-4" href={`/event/${id}/registrants?source=pre-registered&attendance=not-attended`}>View pre-registered absent</Link>
           <Link className="underline underline-offset-4" href={`/event/${id}/registrants?source=walk-in`}>View walk-ins</Link>
         </div>
-        <CheckinAttendeesTable eventId={event.id} attendees={stats.rows.map((row) => ({ ...row, registrationSource: row.kind === "registrant" ? sourceByRegistrant.get(row.subjectId) ?? null : null, groups: (row.kind === "registrant" ? groupsByRegistrant.get(row.subjectId) ?? [] : []).map((m) => ({ id: m.breakoutGroupId, name: m.breakoutGroup.name })) }))} breakoutGroups={breakoutGroups} canExport={canExport(session, "Events")} />
+        <Tabs defaultValue="attendees" className="space-y-3">
+          <TabsList variant="line">
+            <TabsTrigger value="attendees" className="after:-bottom-px">
+              Attendees
+            </TabsTrigger>
+            <TabsTrigger value="preRegistration" className="after:-bottom-px">
+              Pre-registered ({preRegistered.length})
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="attendees" className="mt-0">
+            <CheckinAttendeesTable eventId={event.id} attendees={stats.rows.map((row) => ({ ...row, registrationSource: row.kind === "registrant" ? sourceByRegistrant.get(row.subjectId) ?? null : null, groups: (row.kind === "registrant" ? groupsByRegistrant.get(row.subjectId) ?? [] : []).map((m) => ({ id: m.breakoutGroupId, name: m.breakoutGroup.name })) }))} breakoutGroups={breakoutGroups} canExport={canExport(session, "Events")} />
+          </TabsContent>
+          <TabsContent value="preRegistration" className="mt-0">
+            <PreRegistrationRoster
+              eventId={event.id}
+              rows={preRegistrationRows}
+              tableKey="event.one-time-pre-registrations"
+            />
+          </TabsContent>
+        </Tabs>
       </div>
     </>
   )

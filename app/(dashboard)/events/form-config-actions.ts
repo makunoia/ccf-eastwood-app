@@ -271,7 +271,7 @@ export async function setWalkInOccurrence(
       where: { id: eventId },
       select: { id: true, type: true, sessionRegistrationEnabled: true },
     })
-    if (event?.sessionRegistrationEnabled) return { success: false, error: "Active session follows the latest session while session registration is enabled. Disable session registration before pinning a session." }
+    if (event?.sessionRegistrationEnabled) return { success: false, error: "The active session follows the latest session while pre-registration is enabled. Disable pre-registration before pinning a session." }
     if (!event) return { success: false, error: "Event not found." }
     if (event.type === "OneTime" && occurrenceId !== null) {
       return { success: false, error: "One-time events have no sessions to pick." }
@@ -577,8 +577,8 @@ export async function setSessionRegistration(owner: { eventId: string } | { clus
       const { eventId } = parsed.data
       if (!canAccessEvent(session, eventId)) return { success: false, error: "Unauthorized." }
       const event = await db.event.findUnique({ where: { id: eventId }, select: { type: true, _count: { select: { occurrences: true } } } })
-      if (!event || event.type === "OneTime") return { success: false, error: "Session registration requires a MultiDay or Recurring event." }
-      if (enabled && !event._count.occurrences) return { success: false, error: "Create a session before enabling session registration." }
+      if (!event || event.type === "OneTime") return { success: false, error: "Session pre-registration requires a MultiDay or Recurring event." }
+      if (enabled && !event._count.occurrences) return { success: false, error: "Create a session before enabling pre-registration." }
       await db.event.update({ where: { id: eventId }, data: { sessionRegistrationEnabled: enabled, ...(enabled ? { walkInSessionMode: "Latest" } : {}) } })
       revalidateFormSurfaces(eventId)
       revalidatePath(`/events/${eventId}/checkin`, "layout")
@@ -588,13 +588,13 @@ export async function setSessionRegistration(owner: { eventId: string } | { clus
       const denied = await requireClusterWrite(clusterId)
       if (!cluster || denied) return { success: false, error: denied?.error ?? "Event day not found." }
       const sessionEvents = cluster.events.filter((e) => e.event.type !== "OneTime")
-      if (enabled && (!sessionEvents.length || sessionEvents.some((e) => !e.occurrenceId))) return { success: false, error: "Link a session for every session-based event before enabling session registration." }
+      if (enabled && (!sessionEvents.length || sessionEvents.some((e) => !e.occurrenceId))) return { success: false, error: "Link a session for every session-based event before enabling pre-registration." }
       await db.eventCluster.update({ where: { id: clusterId }, data: { sessionRegistrationEnabled: enabled } })
       revalidatePath(`/cluster/${clusterId}/forms/registration`)
       revalidatePath("/register/c/[token]", "page")
     }
     return { success: true, data: undefined }
   } catch {
-    return { success: false, error: "Failed to update session registration." }
+    return { success: false, error: "Failed to update pre-registration." }
   }
 }

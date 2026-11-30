@@ -36,7 +36,7 @@ export function SessionExportButton({
       "Expected participants and everyone checked in to this session. Breakout details are saved when check-in closes; open sessions use current assignments. Earlier sessions may have no saved breakout record.",
     groups: SESSION_ATTENDANCE_GROUPS,
     unit: ["person", "people"],
-    emptyMessage: "No session registration or attendance to export yet.",
+    emptyMessage: "No pre-registration or attendance to export yet.",
     loadingMessage: "Gathering check-ins…",
     load: () => getSessionsAttendanceExport(eventId, occurrenceId),
     download: (rows, selected) =>

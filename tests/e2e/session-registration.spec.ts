@@ -42,7 +42,7 @@ test.afterEach(async ({ page }) => {
 
 async function identify(page: import("@playwright/test").Page, fixture: SessionRegistrationFixture) {
   await page.goto(`/events/${fixture.eventId}/register`)
-  const sessionCard = page.getByRole("status", { name: "Session registration", exact: true })
+  const sessionCard = page.getByRole("status", { name: "Pre-registration", exact: true })
   await expect(sessionCard).toHaveCount(1)
   await expect(sessionCard.getByRole("heading", { name: "Session Sunday", exact: true })).toBeVisible()
   await expect(sessionCard.getByText("Sun, Oct 4, 2026", { exact: true })).toBeVisible()
@@ -63,7 +63,7 @@ test("a named session is highlighted above its date", async ({ page, sessionRegi
   await sessionRegistration.client.query(`UPDATE "EventOccurrence" SET "seriesId" = $1 WHERE id = $2`, [seriesId, sessionRegistration.occurrenceId])
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/events/${sessionRegistration.eventId}/register`)
-  const card = page.getByRole("status", { name: "Session registration", exact: true })
+  const card = page.getByRole("status", { name: "Pre-registration", exact: true })
   await expect(card.getByRole("heading", { name: "New Series Super Long Duper Name", exact: true })).toBeVisible()
   await expect(card.getByText("Sun, Oct 4, 2026", { exact: true })).toBeVisible()
   await expect(card.getByRole("heading", { name: "Session Sunday", exact: true })).toHaveCount(0)
@@ -97,7 +97,7 @@ test("a changed active session is reviewed before registration is saved", async 
   await sessionRegistration.client.query(`INSERT INTO "EventOccurrence" (id, "eventId", date, "updatedAt") VALUES ($1, $2, '2026-10-11', NOW())`, [newer, sessionRegistration.eventId])
   await submit(page)
   await expect(page.getByText(/The session has changed/)).toBeVisible()
-  await expect(page.getByRole("status", { name: "Session registration", exact: true }).getByText("Sun, Oct 11, 2026", { exact: true })).toBeVisible()
+  await expect(page.getByRole("status", { name: "Pre-registration", exact: true }).getByText("Sun, Oct 11, 2026", { exact: true })).toBeVisible()
   expect((await sessionRegistration.client.query(`SELECT COUNT(*)::int AS n FROM "SessionRsvp" WHERE "occurrenceId" IN ($1, $2)`, [sessionRegistration.occurrenceId, newer])).rows[0].n).toBe(0)
   await page.getByRole("button", { name: "Register", exact: true }).click()
   await expect(page.getByText(/You’re registered for Session Sunday · Sun, Oct 11/)).toBeVisible()
@@ -119,8 +119,8 @@ test("general check-in uses the latest open session while explicit links retain 
 
 test("admin session and breakout rosters show expected participants", async ({ adminPage: page, sessionRegistration }) => {
   await page.goto(`/event/${sessionRegistration.eventId}/forms/EventRegistration`)
-  await expect(page.getByText("Session registration", { exact: true })).toBeVisible()
-  await expect(page.getByRole("switch", { name: "Enable session registration", exact: true })).toBeChecked()
+  await expect(page.getByText("Enable pre-registration", { exact: true })).toBeVisible()
+  await expect(page.getByRole("switch", { name: "Enable pre-registration", exact: true })).toBeChecked()
   await expect(page.getByText("Sun, Oct 4, 2026", { exact: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("churchie-session-registration-setting.png"), fullPage: true })
   const registrantId = randomUUID(), groupId = randomUUID()

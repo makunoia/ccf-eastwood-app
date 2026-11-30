@@ -28,6 +28,7 @@ export function FormConfigEditor({
   initialTheme,
   themeFields,
   publicUrl,
+  accessTitle = "Public access",
 }: {
   formKey: FormKey
   eventId: string | null
@@ -35,6 +36,7 @@ export function FormConfigEditor({
   initialTheme: ThemeFormState
   themeFields: FormThemeField[]
   publicUrl?: string | null
+  accessTitle?: string
 }) {
   const [isOpen, setIsOpen] = React.useState(initialIsOpen)
   const [toggling, setToggling] = React.useState(false)
@@ -84,7 +86,7 @@ export function FormConfigEditor({
     <div className="flex max-w-2xl flex-col gap-6">
       {/* Public access */}
       <SettingCard
-        title="Public access"
+        title={accessTitle}
         description={
           isOpen
             ? "This form is open — anyone with the link can use it."
@@ -95,6 +97,7 @@ export function FormConfigEditor({
             checked={isOpen}
             onCheckedChange={handleToggleOpen}
             disabled={toggling}
+            aria-label={accessTitle}
           />
         }
       >

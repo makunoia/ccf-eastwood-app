@@ -307,7 +307,7 @@ function buildAttendeeColumns({
         </Link>
       ),
     },
-    { id: "sessionRegistration", header: "Session registration", meta: { label: "Session registration", width: "status" }, cell: ({ row }) => row.original.hasSessionRegistration ? <Badge variant="secondary">Registered</Badge> : null },
+    { id: "sessionRegistration", header: "Pre-registration", meta: { label: "Pre-registration", width: "status" }, cell: ({ row }) => row.original.hasSessionRegistration ? <Badge variant="secondary">Pre-registered</Badge> : null },
     {
       id: "status",
       // The sort is the caller's (it reorders `sortedAttendees`), so the header

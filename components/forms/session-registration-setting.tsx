@@ -26,13 +26,13 @@ export function SessionRegistrationSetting({ owner, enabled, sessionLabel }: {
   return (
     <SettingCard
       className="max-w-2xl"
-      title="Session registration"
-      description="Let new and returning participants register for a session, including volunteers attending as participants."
+      title="Enable pre-registration"
+      description="Let new and returning participants pre-register for the active session, including volunteers attending as participants."
       control={
         <Switch
           checked={enabled}
           disabled={saving}
-          aria-label="Enable session registration"
+          aria-label="Enable pre-registration"
           onCheckedChange={handleChange}
         />
       }
