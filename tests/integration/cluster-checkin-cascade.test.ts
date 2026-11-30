@@ -185,8 +185,8 @@ describe("setClusterCheckinOpen — opening the day", () => {
 
     await setClusterCheckinOpen(cluster.id, true)
 
-    const event = await db.event.findUnique({ where: { id: recurring.id } })
-    expect(event?.walkInOccurrenceId).toBe(occurrence.id)
+    const { latestWalkInSession } = await import("@/lib/events/walk-in-session")
+    expect((await latestWalkInSession(recurring.id))?.id).toBe(occurrence.id)
   })
 })
 

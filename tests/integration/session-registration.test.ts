@@ -128,13 +128,12 @@ describe("session registration", () => {
     expect((await latestActiveSession(event.id))?.id).toBe("tie-z")
     expect((await db.sessionRegistration.findFirstOrThrow()).occurrenceId).toBe(occurrence.id)
   })
-  it("registers a recurring session even when the former setting was disabled", async () => {
+  it("registers without a session when session registration is disabled", async () => {
     const data = await seed()
     await db.event.update({ where: { id: data.event.id }, data: { sessionRegistrationEnabled: false } })
-    await db.eventRegistrant.create({ data: { eventId: data.event.id, memberId: data.member.id } })
-    const result = await createRegistrant(data.event.id, input(data.event.id, data.occurrence.id), data.member.id)
+    const result = await createRegistrant(data.event.id, payload, data.member.id)
     expect(result.success).toBe(true)
-    expect(await db.sessionRegistration.count()).toBe(1)
+    expect(await db.sessionRegistration.count()).toBe(0)
   })
   it("opens recurring registration only after a session exists", async () => {
     const { event } = await seed()

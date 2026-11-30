@@ -15,21 +15,21 @@ export async function registrationSessionTargets(eventId?: string, clusterId?: s
   if (clusterId) {
     const cluster = await db.eventCluster.findUnique({
       where: { id: clusterId },
-      select: { events: { select: {
+      select: { sessionRegistrationEnabled: true, events: { select: {
         event: { select: { id: true, name: true, type: true } },
         occurrence: { select: { id: true, date: true, series: { select: { title: true } } } },
       } } },
     })
-    if (!cluster) return null
+    if (!cluster?.sessionRegistrationEnabled) return null
     return cluster.events.filter((link) => link.event.type === "Recurring").map((link) => ({
       eventId: link.event.id, occurrenceId: link.occurrence?.id ?? null,
       label: `${link.occurrence?.series?.title.trim() || link.event.name} · ${link.occurrence ? formatOccurrenceDate(link.occurrence.date) : "No session linked"}`,
     }))
   }
   const event = await db.event.findUnique({ where: { id: eventId }, select: {
-    id: true, name: true, type: true,
+    id: true, name: true, type: true, sessionRegistrationEnabled: true,
   } })
-  if (!event || event.type !== "Recurring") return null
+  if (!event?.sessionRegistrationEnabled || event.type !== "Recurring") return null
   const session = await db.eventOccurrence.findFirst({ where: { eventId }, orderBy: [...LATEST_SESSION_FIRST], select: { id: true, date: true, series: { select: { title: true } } } })
   return [{ eventId: event.id, occurrenceId: session?.id ?? null,
     label: `${session?.series?.title.trim() || event.name} · ${session ? formatOccurrenceDate(session.date) : "No session available"}` }]
