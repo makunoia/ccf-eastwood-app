@@ -5,6 +5,8 @@ import {
   SmallGroupRequestOrigin,
 } from "@/app/generated/prisma/client"
 import { db } from "@/lib/db"
+import { mapCouplesInRoster } from "@/lib/family-links"
+import { DGroupNetwork } from "./dgroup-network"
 import { auth } from "@/lib/auth"
 import { canExport, canImport, canWrite } from "@/lib/permissions"
 import { dGroupFilterWhere, parseDGroupFilters } from "@/lib/small-groups/list-filters"
@@ -208,6 +210,22 @@ export default async function SmallGroupsPage({
       }) : Promise.resolve([]),
     ])
 
+  const networkGroups = tab === "network" ? await db.smallGroup.findMany({
+    orderBy: { name: "asc" },
+    select: {
+      id: true, name: true, parentGroupId: true, parentSatellite: true, groupType: true, status: true,
+      leader: { select: { id: true, firstName: true, lastName: true } },
+      members: { orderBy: [{ lastName: "asc" }, { firstName: "asc" }], select: { id: true, firstName: true, lastName: true, groupStatus: true } },
+    },
+  }) : []
+  const spousePairs = tab === "network"
+    ? await mapCouplesInRoster(networkGroups.filter((g) => g.groupType === "Couples").flatMap((g) => g.members.map((m) => m.id)))
+    : new Map<string, string>()
+  const network = networkGroups.map((group) => ({
+    ...group,
+    members: group.members.map((member) => ({ ...member, spouseId: spousePairs.get(member.id) ?? null })),
+  }))
+
   const writable = canWrite(session, "SmallGroups")
   // One provider, scoped to whichever tab is showing — the two tables select
   // different things (groups to delete vs. requests to settle) and a selection
@@ -256,7 +274,9 @@ export default async function SmallGroupsPage({
           seekerCount={seekerCount}
         />
 
-        {tab === "requests" ? (
+        {tab === "network" ? (
+          <DGroupNetwork groups={network} />
+        ) : tab === "requests" ? (
           <RequestsTable requests={requests} canWrite={writable} />
         ) : tab === "seeking" ? (
           <SeekersTable seekers={seekers} canWrite={writable} />

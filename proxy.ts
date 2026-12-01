@@ -1,15 +1,12 @@
-import NextAuth from "next-auth"
+import { auth } from "@/lib/auth"
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import type { Session } from "next-auth"
-import { authConfig } from "./auth.config"
 import { resolveLandingPath } from "@/lib/landing"
 import { isPublicPath } from "@/lib/public-routes"
 import type { FeatureArea } from "@/app/generated/prisma/client"
 import type { UserPermissionEntry } from "@/types/next-auth"
 
-// Create a lightweight Auth.js instance for middleware (no Prisma/DB imports)
-const { auth } = NextAuth(authConfig)
 
 // Paths accessible during the first-login setup flow
 const SETUP_PREFIXES = ["/2fa", "/change-password", "/login"]

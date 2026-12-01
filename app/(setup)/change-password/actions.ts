@@ -28,10 +28,11 @@ export async function changePassword(
 
   const hashed = await bcrypt.hash(parsed.data.newPassword, 12)
 
-  await db.user.update({
-    where: { id: session.user.id },
-    data: { password: hashed, tempPassword: null, mustChangePassword: false },
+  const updated = await db.user.updateMany({
+    where: { id: session.user.id, credentialVersion: session.user.credentialVersion ?? 0, mustChangePassword: true },
+    data: { password: hashed, tempPassword: null, mustChangePassword: false, credentialVersion: { increment: 1 } },
   })
+  if (updated.count === 0) return { error: "Your account changed. Please sign in again." }
 
   // Force a fresh login so the new JWT reflects mustChangePassword: false
   // signOut throws a redirect internally; the return is unreachable but required by TypeScript

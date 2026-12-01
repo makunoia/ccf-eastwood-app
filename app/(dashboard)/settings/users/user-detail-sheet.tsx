@@ -20,6 +20,10 @@ import {
 } from "@tabler/icons-react"
 import type { FeatureArea, PermissionAction } from "@/app/generated/prisma/client"
 import type { UserRow, EventOption } from "./columns"
+import { resetUserPassword } from "./actions"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 
 const FEATURE_LABELS: Record<FeatureArea, string> = {
   Members: "Members",
@@ -47,10 +51,33 @@ type Props = {
 
 export function UserDetailSheet({ user, events, open, onOpenChange }: Props) {
   const [copied, setCopied] = React.useState(false)
+  const [resetResult, setResetResult] = React.useState<{ userId: string; password: string } | null>(null)
+  const [resetting, setResetting] = React.useState(false)
+  const router = useRouter()
+  const resetPassword = resetResult && resetResult.userId === user?.id ? resetResult.password : null
+
+  async function handleResetPassword() {
+    if (!user) return
+    setResetting(true)
+    try {
+      const result = await resetUserPassword(user.id)
+      if (!result.success) toast.error(result.error)
+      else {
+        setResetResult({ userId: user.id, password: result.data.generatedPassword })
+        router.refresh()
+        toast.success("Password reset")
+      }
+    } catch {
+      toast.error("Failed to reset password")
+    } finally {
+      setResetting(false)
+    }
+  }
 
   async function handleCopy() {
-    if (!user?.tempPassword) return
-    await navigator.clipboard.writeText(user.tempPassword)
+    const password = resetPassword ?? user?.tempPassword
+    if (!password) return
+    await navigator.clipboard.writeText(password)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -80,7 +107,10 @@ export function UserDetailSheet({ user, events, open, onOpenChange }: Props) {
   const hasEventsPermission = user.permissions.some((p) => p.feature === "Events")
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={(nextOpen) => {
+      if (!nextOpen) setResetResult(null)
+      onOpenChange(nextOpen)
+    }}>
       <SheetContent className="w-full sm:max-w-md overflow-y-auto">
         <SheetHeader>
           <SheetTitle>{user.name ?? user.username}</SheetTitle>
@@ -185,7 +215,20 @@ export function UserDetailSheet({ user, events, open, onOpenChange }: Props) {
           <Separator />
 
           {/* Temporary password */}
-          {user.tempPassword && (
+          <AlertDialog>
+            <AlertDialogTrigger asChild><Button variant="outline" disabled={resetting}>Reset password</Button></AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Reset password for @{user.username}?</AlertDialogTitle>
+                <AlertDialogDescription>This replaces their current password and signs them out of existing sessions. Their two-factor authentication and access remain unchanged.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleResetPassword}>Reset password</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          {(resetPassword || user.tempPassword) && (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">
                 Temporary password
@@ -193,7 +236,7 @@ export function UserDetailSheet({ user, events, open, onOpenChange }: Props) {
               <div className="rounded-lg bg-muted border px-4 py-3">
                 <div className="flex items-center justify-between gap-2">
                   <code className="text-sm font-mono tracking-wider select-all break-all">
-                    {user.tempPassword}
+                    {resetPassword ?? user.tempPassword}
                   </code>
                   <Button
                     variant="ghost"

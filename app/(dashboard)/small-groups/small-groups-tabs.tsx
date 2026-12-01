@@ -3,10 +3,11 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 
-type Tab = "all" | "requests" | "seeking"
+type Tab = "all" | "network" | "requests" | "seeking"
 
 const TAB_LABEL: Record<Tab, string> = {
   all: "All",
+  network: "Network",
   requests: "Requests",
   // People who asked to join but have no group picked yet (CCF-101).
   seeking: "Seeking",
@@ -26,6 +27,7 @@ export function SmallGroupsTabs({
 
   const badgeFor: Record<Tab, number> = {
     all: 0,
+    network: 0,
     requests: pendingRequestCount,
     seeking: seekerCount,
   }
@@ -39,7 +41,7 @@ export function SmallGroupsTabs({
 
   return (
     <div className="flex border-b">
-      {(["all", "requests", "seeking"] as Tab[]).map((tab) => (
+      {(["all", "network", "requests", "seeking"] as Tab[]).map((tab) => (
         <button
           key={tab}
           onClick={() => switchTab(tab)}

@@ -23,18 +23,23 @@ export async function verifyOtp(
     return { error: "Session expired. Please sign in again." }
   }
 
-  const userId = verifyPreAuthToken(rawToken)
-  if (!userId) {
+  const preAuth = verifyPreAuthToken(rawToken)
+  if (!preAuth) {
     jar.delete("pre_auth_token")
     redirect("/login")
   }
 
   const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { totpSecret: true },
+    where: { id: preAuth.userId },
+    select: { totpSecret: true, credentialVersion: true },
   })
 
-  if (!user?.totpSecret) {
+  if (!user || user.credentialVersion !== preAuth.credentialVersion) {
+    jar.delete("pre_auth_token")
+    redirect("/login")
+  }
+
+  if (!user.totpSecret) {
     return { error: "Two-factor authentication is not configured." }
   }
 
@@ -49,7 +54,7 @@ export async function verifyOtp(
   try {
     await signIn("credentials", {
       preAuthToken: rawToken,
-      redirectTo: callbackUrl || await resolveLandingPathForUser(userId),
+      redirectTo: callbackUrl || await resolveLandingPathForUser(preAuth.userId),
     })
     return {}
   } catch (error) {

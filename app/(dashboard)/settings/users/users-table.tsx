@@ -32,7 +32,7 @@ export function UsersTable({ users, events }: { users: UserRow[]; events: EventO
         }
       />
       <UserDetailSheet
-        user={selectedUser}
+        user={users.find((user) => user.id === selectedUser?.id) ?? selectedUser}
         events={events}
         open={sheetOpen}
         onOpenChange={setSheetOpen}

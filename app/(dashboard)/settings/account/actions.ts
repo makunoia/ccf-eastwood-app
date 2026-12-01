@@ -78,10 +78,11 @@ export async function changeAccountPassword(
   const hashed = await bcrypt.hash(parsed.data.newPassword, 12)
 
   try {
-    await db.user.update({
-      where: { id: session.user.id },
+    const result = await db.user.updateMany({
+      where: { id: session.user.id, credentialVersion: session.user.credentialVersion ?? 0, password: user.password, mustChangePassword: false },
       data: { password: hashed },
     })
+    if (result.count === 0) return { success: false, error: "Your account changed. Please sign in again." }
     return { success: true, data: undefined }
   } catch {
     return { success: false, error: "Failed to update password" }
