@@ -32,6 +32,25 @@ export const metadata: Metadata = {
   title: "DGroups",
 }
 
+async function getNetworkGroups() {
+  const groups = await db.smallGroup.findMany({
+    orderBy: { name: "asc" },
+    select: {
+      id: true, name: true, parentGroupId: true, parentSatellite: true, groupType: true, status: true,
+      leader: { select: { id: true, firstName: true, lastName: true } },
+      members: { orderBy: [{ lastName: "asc" }, { firstName: "asc" }], select: { id: true, firstName: true, lastName: true, groupStatus: true } },
+    },
+  })
+  const spousePairs = await mapCouplesInRoster([...new Set(groups
+    .filter((group) => group.groupType === "Couples")
+    .flatMap((group) => [group.leader.id, ...group.members.map((member) => member.id)]))])
+  return groups.map((group) => ({
+    ...group,
+    leader: { ...group.leader, spouseId: spousePairs.get(group.leader.id) ?? null },
+    members: group.members.map((member) => ({ ...member, spouseId: spousePairs.get(member.id) ?? null })),
+  }))
+}
+
 async function getSmallGroups(where: Prisma.SmallGroupWhereInput): Promise<SmallGroupRow[]> {
   const groups = await db.smallGroup.findMany({
     where,
@@ -184,7 +203,7 @@ export default async function SmallGroupsPage({
   const filters = parseDGroupFilters(params)
   const where = dGroupFilterWhere(filters)
 
-  const [session, pendingRequestCount, seekerCount, groups, lifeStages, requests, seekers, filterGroups] =
+  const [session, pendingRequestCount, seekerCount, groups, lifeStages, requests, seekers, filterGroups, network] =
     await Promise.all([
       auth(),
       db.smallGroupMemberRequest.count({
@@ -208,23 +227,8 @@ export default async function SmallGroupsPage({
         orderBy: { name: "asc" },
         select: { id: true, name: true, locationCity: true, language: true, leader: { select: { id: true, firstName: true, lastName: true } } },
       }) : Promise.resolve([]),
+      tab === "network" ? getNetworkGroups() : Promise.resolve([]),
     ])
-
-  const networkGroups = tab === "network" ? await db.smallGroup.findMany({
-    orderBy: { name: "asc" },
-    select: {
-      id: true, name: true, parentGroupId: true, parentSatellite: true, groupType: true, status: true,
-      leader: { select: { id: true, firstName: true, lastName: true } },
-      members: { orderBy: [{ lastName: "asc" }, { firstName: "asc" }], select: { id: true, firstName: true, lastName: true, groupStatus: true } },
-    },
-  }) : []
-  const spousePairs = tab === "network"
-    ? await mapCouplesInRoster(networkGroups.filter((g) => g.groupType === "Couples").flatMap((g) => g.members.map((m) => m.id)))
-    : new Map<string, string>()
-  const network = networkGroups.map((group) => ({
-    ...group,
-    members: group.members.map((member) => ({ ...member, spouseId: spousePairs.get(member.id) ?? null })),
-  }))
 
   const writable = canWrite(session, "SmallGroups")
   // One provider, scoped to whichever tab is showing — the two tables select

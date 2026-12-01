@@ -1,0 +1,174 @@
+"use client"
+
+import { useCallback, useEffect, useRef } from "react"
+import { networkEdgePath, type NetworkEdge, type NetworkLayout, type Point, type PositionedNode } from "@/lib/small-groups/network"
+
+type View = Point & { scale: number }
+type Pointer = { start: Point; origin: Point; nodeId: string | null; moved: boolean }
+const clampZoom = (scale: number) => Math.max(0.08, Math.min(4, scale))
+
+/** Transient gestures write SVG attributes in one animation frame, outside React. */
+export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], layout: NetworkLayout, onSelect: (id: string | null) => void) {
+  const svg = useRef<SVGSVGElement>(null)
+  const world = useRef<SVGGElement>(null)
+  const nodeElements = useRef(new Map<string, SVGGElement>())
+  const edgeElements = useRef(new Map<string, SVGPathElement>())
+  const labelElements = useRef(new Map<string, SVGTextElement>())
+  const labelScale = useRef(0)
+  const positions = useRef(new Map<string, Point>())
+  const view = useRef<View>({ x: 0, y: 0, scale: 1 })
+  const pointers = useRef(new Map<number, Point>())
+  const gesture = useRef<Pointer | null>(null)
+  const pinch = useRef<{ distance: number; world: Point; scale: number } | null>(null)
+  const frame = useRef<number | null>(null)
+  const movedNodes = useRef(new Set<string>())
+  const latest = useRef({ nodes, edges, layout, onSelect })
+  useEffect(() => { latest.current = { nodes, edges, layout, onSelect } }, [nodes, edges, layout, onSelect])
+
+  const paint = useCallback(() => {
+    const current = view.current
+    world.current?.setAttribute("transform", `translate(${current.x},${current.y}) scale(${current.scale})`)
+    if (labelScale.current !== current.scale) {
+      for (const label of labelElements.current.values()) {
+        label.style.fontSize = `${11 / current.scale}px`
+        label.style.strokeWidth = `${3 / current.scale}px`
+      }
+      labelScale.current = current.scale
+    }
+    const moved = movedNodes.current
+    for (const id of moved) {
+      const point = positions.current.get(id)
+      if (point) nodeElements.current.get(id)?.setAttribute("transform", `translate(${point.x},${point.y})`)
+    }
+    if (moved.size) for (const edge of latest.current.edges) {
+      if (!moved.has(edge.source) && !moved.has(edge.target)) continue
+      const a = positions.current.get(edge.source)
+      const b = positions.current.get(edge.target)
+      if (a && b) edgeElements.current.get(edge.id)?.setAttribute("d", networkEdgePath(a, b, latest.current.layout))
+    }
+    moved.clear()
+    frame.current = null
+  }, [])
+  const schedule = useCallback(() => { if (frame.current === null) frame.current = requestAnimationFrame(paint) }, [paint])
+  const fit = useCallback(() => {
+    const rect = svg.current?.getBoundingClientRect()
+    if (!rect?.width || !positions.current.size) return
+    const points = [...positions.current.values()]
+    let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity
+    for (const point of points) { minX = Math.min(minX, point.x); minY = Math.min(minY, point.y); maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y) }
+    const top = rect.width < 800 ? 250 : 100
+    const bottom = 70
+    const scale = Math.min(1.5, clampZoom(Math.min((rect.width - 100) / Math.max(180, maxX - minX + 100), (rect.height - top - bottom) / Math.max(180, maxY - minY + 40))))
+    view.current = { scale, x: rect.width / 2 - (minX + maxX) / 2 * scale, y: top + (rect.height - top - bottom) / 2 - (minY + maxY) / 2 * scale }
+    schedule()
+  }, [schedule])
+  const focus = useCallback((id: string) => {
+    const point = positions.current.get(id)
+    const rect = svg.current?.getBoundingClientRect()
+    if (!point || !rect) return
+    const scale = Math.max(0.8, view.current.scale)
+    view.current = { scale, x: rect.width * 0.4 - point.x * scale, y: rect.height / 2 - point.y * scale }
+    schedule()
+  }, [schedule])
+  const zoom = useCallback((factor: number, at?: Point) => {
+    const rect = svg.current?.getBoundingClientRect()
+    if (!rect) return
+    const center = at ?? { x: rect.width / 2, y: rect.height / 2 }
+    const current = view.current
+    const scale = clampZoom(current.scale * factor)
+    view.current = { scale, x: center.x - (center.x - current.x) / current.scale * scale, y: center.y - (center.y - current.y) / current.scale * scale }
+    schedule()
+  }, [schedule])
+  const reset = useCallback(() => {
+    positions.current = new Map(latest.current.nodes.map((node) => [node.id, { x: node.x, y: node.y }]))
+    movedNodes.current = new Set(positions.current.keys())
+    fit()
+    schedule()
+  }, [fit, schedule])
+  const moveNode = useCallback((id: string, dx: number, dy: number) => {
+    const point = positions.current.get(id)
+    if (!point) return
+    positions.current.set(id, { x: point.x + dx, y: point.y + dy })
+    movedNodes.current.add(id)
+    schedule()
+  }, [schedule])
+
+  useEffect(() => { reset() }, [nodes, reset])
+  useEffect(() => {
+    const element = svg.current
+    if (!element) return
+    const observer = new ResizeObserver(fit)
+    observer.observe(element)
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const rect = element.getBoundingClientRect()
+      zoom(Math.exp(-event.deltaY * 0.002), { x: event.clientX - rect.left, y: event.clientY - rect.top })
+    }
+    element.addEventListener("wheel", wheel, { passive: false })
+    return () => {
+      observer.disconnect()
+      element.removeEventListener("wheel", wheel)
+      if (frame.current !== null) cancelAnimationFrame(frame.current)
+      frame.current = null
+    }
+  }, [fit, zoom])
+
+  function localPoint(event: React.PointerEvent<SVGSVGElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  }
+  function onPointerDown(event: React.PointerEvent<SVGSVGElement>) {
+    if (event.button !== 0) return
+    const point = localPoint(event)
+    pointers.current.set(event.pointerId, point)
+    event.currentTarget.setPointerCapture(event.pointerId)
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()]
+      const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+      const current = view.current
+      pinch.current = { distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), scale: current.scale, world: { x: (center.x - current.x) / current.scale, y: (center.y - current.y) / current.scale } }
+      gesture.current = null
+      return
+    }
+    const nodeId = (event.target as Element).closest("[data-network-node]")?.getAttribute("data-network-node") ?? null
+    const origin = nodeId ? positions.current.get(nodeId) ?? point : view.current
+    gesture.current = { start: point, origin: { x: origin.x, y: origin.y }, nodeId, moved: false }
+  }
+  function onPointerMove(event: React.PointerEvent<SVGSVGElement>) {
+    if (!pointers.current.has(event.pointerId)) return
+    const point = localPoint(event)
+    pointers.current.set(event.pointerId, point)
+    if (pinch.current && pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()]
+      const scale = clampZoom(pinch.current.scale * Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.distance)
+      view.current = { scale, x: (a.x + b.x) / 2 - pinch.current.world.x * scale, y: (a.y + b.y) / 2 - pinch.current.world.y * scale }
+      schedule()
+      return
+    }
+    const current = gesture.current
+    if (!current) return
+    const dx = point.x - current.start.x; const dy = point.y - current.start.y
+    if (Math.hypot(dx, dy) > 4) current.moved = true
+    if (!current.moved) return
+    if (current.nodeId) {
+      positions.current.set(current.nodeId, { x: current.origin.x + dx / view.current.scale, y: current.origin.y + dy / view.current.scale })
+      movedNodes.current.add(current.nodeId)
+    } else view.current = { ...view.current, x: current.origin.x + dx, y: current.origin.y + dy }
+    schedule()
+  }
+  function endPointer(event: React.PointerEvent<SVGSVGElement>, cancelled = false) {
+    const current = gesture.current
+    if (!cancelled && current && !current.moved) latest.current.onSelect(current.nodeId)
+    pointers.current.delete(event.pointerId)
+    gesture.current = null
+    pinch.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+  }
+  const registerLabel = useCallback((id: string, element: SVGTextElement | null) => {
+    if (!element) { labelElements.current.delete(id); return }
+    labelElements.current.set(id, element)
+    element.style.fontSize = `${11 / view.current.scale}px`
+    element.style.strokeWidth = `${3 / view.current.scale}px`
+  }, [])
+  return { svg, world, nodeElements, edgeElements, registerLabel, fit, focus, zoom, reset, moveNode, onPointerDown, onPointerMove, onPointerUp: (event: React.PointerEvent<SVGSVGElement>) => endPointer(event), onPointerCancel: (event: React.PointerEvent<SVGSVGElement>) => endPointer(event, true) }
+}
