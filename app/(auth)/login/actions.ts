@@ -21,7 +21,7 @@ export async function login(
   // Look up user and verify password manually before deciding auth path
   const user = await db.user.findUnique({
     where: { username },
-    select: { id: true, password: true, totpEnabled: true },
+    select: { id: true, password: true, totpEnabled: true, credentialVersion: true },
   })
 
   if (!user || !user.password) {
@@ -35,7 +35,7 @@ export async function login(
 
   // If TOTP is enabled → create a pre-auth token and redirect to OTP page
   if (user.totpEnabled) {
-    const token = signPreAuthToken(user.id)
+    const token = signPreAuthToken(user.id, user.credentialVersion)
     const jar = await cookies()
     jar.set("pre_auth_token", token, {
       httpOnly: true,

@@ -164,3 +164,24 @@ export async function deleteUser(id: string): Promise<ActionResult> {
     return { success: false, error: "Failed to delete user" }
   }
 }
+
+export async function resetUserPassword(id: string): Promise<ActionResult<{ generatedPassword: string }>> {
+  const authError = await requireSuperAdmin()
+  if (authError) return { success: false, error: authError.error }
+  const session = await auth()
+  if (session?.user?.id === id) return { success: false, error: "You cannot reset your own password here. Use account settings instead." }
+
+  const rawPassword = generatePassword()
+  const hashedPassword = await bcrypt.hash(rawPassword, 12)
+  try {
+    const result = await db.user.updateMany({
+      where: { id },
+      data: { password: hashedPassword, tempPassword: rawPassword, mustChangePassword: true, credentialVersion: { increment: 1 } },
+    })
+    if (result.count === 0) return { success: false, error: "User not found" }
+    revalidatePath("/settings/users")
+    return { success: true, data: { generatedPassword: rawPassword } }
+  } catch {
+    return { success: false, error: "Failed to reset password" }
+  }
+}

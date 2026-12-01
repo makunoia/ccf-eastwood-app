@@ -34,20 +34,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials) {
         // ── Step 2: TOTP second-step via pre-auth token ──────────────────────
         if (credentials?.preAuthToken) {
-          const userId = verifyPreAuthToken(credentials.preAuthToken as string)
-          if (!userId) return null
+          const preAuth = verifyPreAuthToken(credentials.preAuthToken as string)
+          if (!preAuth) return null
 
           const user = await db.user.findUnique({
-            where: { id: userId },
+            where: { id: preAuth.userId },
             include: {
               permissions: { select: { feature: true, action: true } },
               eventAccess: { select: { eventId: true } },
             },
           })
-          if (!user) return null
+          if (!user || user.credentialVersion !== preAuth.credentialVersion) return null
 
           return {
             id: user.id,
+            credentialVersion: user.credentialVersion,
             name: user.name,
             email: user.email,
             image: user.image,
@@ -82,6 +83,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         return {
           id: user.id,
+          credentialVersion: user.credentialVersion,
           name: user.name,
           email: user.email,
           image: user.image,
@@ -105,6 +107,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // On sign-in, embed user data into the token
       if (user) {
         token.id = user.id!
+        token.credentialVersion = user.credentialVersion ?? 0
         token.username = user.username ?? ""
         token.role = user.role ?? "Staff"
         token.permissions = user.permissions ?? []
@@ -124,7 +127,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             eventAccess: { select: { eventId: true } },
           },
         })
-        if (fresh) {
+        if (fresh && fresh.credentialVersion === (token.credentialVersion ?? 0)) {
           token.name = fresh.name
           token.username = fresh.username
           token.role = fresh.role
@@ -134,11 +137,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.mustChangePassword = fresh.mustChangePassword
           token.requiresTotpSetup = fresh.requiresTotpSetup
         } else {
-          // A deleted account must not keep authorization from a stale JWT.
-          token.username = ""
-          token.role = "Staff"
-          token.permissions = []
-          token.eventAccess = []
+          return null
         }
       }
 
@@ -147,6 +146,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string
+        session.user.credentialVersion = typeof token.credentialVersion === "number" ? token.credentialVersion : 0
         session.user.username = (token.username ?? "") as string
         session.user.role = token.role as UserRole
         session.user.permissions = (token.permissions ?? []) as UserPermissionEntry[]

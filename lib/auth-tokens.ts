@@ -8,31 +8,32 @@ function getSecret(): string {
   return secret
 }
 
-/** Create a signed pre-auth token encoding the userId and expiry timestamp. */
-export function signPreAuthToken(userId: string): string {
+/** Bind the second sign-in step to the credential version verified at the first. */
+export function signPreAuthToken(userId: string, credentialVersion: number): string {
   const expiry = Date.now() + TOKEN_EXPIRY_MS
-  const payload = `${userId}:${expiry}`
+  const payload = `${userId}:${credentialVersion}:${expiry}`
   const sig = createHmac("sha256", getSecret()).update(payload).digest("hex")
   return `${payload}:${sig}`
 }
 
 /**
  * Verify a pre-auth token.
- * Returns the userId if valid, or null if tampered/expired.
+ * Returns the user and credential version if valid, or null if tampered/expired.
  */
-export function verifyPreAuthToken(token: string): string | null {
+export function verifyPreAuthToken(token: string): { userId: string; credentialVersion: number } | null {
   try {
     const parts = token.split(":")
-    if (parts.length !== 3) return null
-    const [userId, expiry, sig] = parts
-    const payload = `${userId}:${expiry}`
+    if (parts.length !== 4) return null
+    const [userId, version, expiry, sig] = parts
+    const payload = `${userId}:${version}:${expiry}`
     const expected = createHmac("sha256", getSecret()).update(payload).digest("hex")
     const sigBuf = Buffer.from(sig, "hex")
     const expectedBuf = Buffer.from(expected, "hex")
     if (sigBuf.length !== expectedBuf.length) return null
     if (!timingSafeEqual(sigBuf, expectedBuf)) return null
     if (Date.now() > parseInt(expiry, 10)) return null
-    return userId
+    if (!/^\d+$/.test(version)) return null
+    return { userId, credentialVersion: Number(version) }
   } catch {
     return null
   }

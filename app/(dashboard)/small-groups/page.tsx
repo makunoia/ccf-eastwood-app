@@ -5,6 +5,8 @@ import {
   SmallGroupRequestOrigin,
 } from "@/app/generated/prisma/client"
 import { db } from "@/lib/db"
+import { mapCouplesInRoster } from "@/lib/family-links"
+import { DGroupNetwork } from "./dgroup-network"
 import { auth } from "@/lib/auth"
 import { canExport, canImport, canWrite } from "@/lib/permissions"
 import { dGroupFilterWhere, parseDGroupFilters } from "@/lib/small-groups/list-filters"
@@ -28,6 +30,25 @@ import { deleteSmallGroupsBatch, setSmallGroupsLifeStageBatch } from "./actions"
 
 export const metadata: Metadata = {
   title: "DGroups",
+}
+
+async function getNetworkGroups() {
+  const groups = await db.smallGroup.findMany({
+    orderBy: { name: "asc" },
+    select: {
+      id: true, name: true, parentGroupId: true, parentSatellite: true, groupType: true, status: true,
+      leader: { select: { id: true, firstName: true, lastName: true } },
+      members: { orderBy: [{ lastName: "asc" }, { firstName: "asc" }], select: { id: true, firstName: true, lastName: true, groupStatus: true } },
+    },
+  })
+  const spousePairs = await mapCouplesInRoster([...new Set(groups
+    .filter((group) => group.groupType === "Couples")
+    .flatMap((group) => [group.leader.id, ...group.members.map((member) => member.id)]))])
+  return groups.map((group) => ({
+    ...group,
+    leader: { ...group.leader, spouseId: spousePairs.get(group.leader.id) ?? null },
+    members: group.members.map((member) => ({ ...member, spouseId: spousePairs.get(member.id) ?? null })),
+  }))
 }
 
 async function getSmallGroups(where: Prisma.SmallGroupWhereInput): Promise<SmallGroupRow[]> {
@@ -182,7 +203,7 @@ export default async function SmallGroupsPage({
   const filters = parseDGroupFilters(params)
   const where = dGroupFilterWhere(filters)
 
-  const [session, pendingRequestCount, seekerCount, groups, lifeStages, requests, seekers, filterGroups] =
+  const [session, pendingRequestCount, seekerCount, groups, lifeStages, requests, seekers, filterGroups, network] =
     await Promise.all([
       auth(),
       db.smallGroupMemberRequest.count({
@@ -206,6 +227,7 @@ export default async function SmallGroupsPage({
         orderBy: { name: "asc" },
         select: { id: true, name: true, locationCity: true, language: true, leader: { select: { id: true, firstName: true, lastName: true } } },
       }) : Promise.resolve([]),
+      tab === "network" ? getNetworkGroups() : Promise.resolve([]),
     ])
 
   const writable = canWrite(session, "SmallGroups")
@@ -256,7 +278,9 @@ export default async function SmallGroupsPage({
           seekerCount={seekerCount}
         />
 
-        {tab === "requests" ? (
+        {tab === "network" ? (
+          <DGroupNetwork groups={network} />
+        ) : tab === "requests" ? (
           <RequestsTable requests={requests} canWrite={writable} />
         ) : tab === "seeking" ? (
           <SeekersTable seekers={seekers} canWrite={writable} />

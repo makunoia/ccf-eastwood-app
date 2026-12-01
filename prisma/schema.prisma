@@ -269,6 +269,7 @@ model User {
   image             String?
   password          String?
   tempPassword      String?
+  credentialVersion Int             @default(0)
   role              UserRole         @default(Staff)
   mustChangePassword Boolean         @default(false)
   requiresTotpSetup Boolean          @default(false)

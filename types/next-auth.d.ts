@@ -10,6 +10,7 @@ declare module "next-auth" {
   interface Session {
     user: {
       id: string
+      credentialVersion?: number
       username: string
       role: UserRole
       permissions: UserPermissionEntry[]
@@ -21,6 +22,7 @@ declare module "next-auth" {
   }
 
   interface User {
+    credentialVersion?: number
     username?: string
     role?: UserRole
     permissions?: UserPermissionEntry[]
@@ -33,6 +35,7 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
   interface JWT extends DefaultJWT {
+    credentialVersion?: number
     id: string
     username: string
     role: UserRole
