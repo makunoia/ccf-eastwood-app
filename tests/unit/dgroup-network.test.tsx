@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import { DGroupNetwork } from "@/app/(dashboard)/small-groups/dgroup-network"
 
@@ -17,20 +17,32 @@ describe("DGroup network", () => {
     render(<DGroupNetwork groups={groups} />)
     expect(screen.queryByText("Child")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Expand Parent" }))
-    expect(screen.getByText("Spouse Person").closest("p")?.textContent).toContain("Leader Person & Spouse Person")
-    const memberNode = screen.getAllByRole("link", { name: "Member Person" })[0].closest("li")!
-    expect(within(memberNode).getByRole("link", { name: "Child" })).toBeTruthy()
-    expect(screen.getByText("Reporting DGroups whose leaders are not on this roster")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Missing leader group" })).toBeTruthy()
+    expect(screen.getByText(/Leader: Leader Person & Spouse Person/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "View details for Member Person" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "View details for Child" })).toBeTruthy()
+    expect(screen.getByText(/Leader not on parent roster/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "View details for Missing leader group" })).toBeTruthy()
   })
 
   it("opens matching paths for search and lets the user collapse them", () => {
     render(<DGroupNetwork groups={groups} />)
-    fireEvent.change(screen.getByLabelText("Search groups or people"), { target: { value: "Child" } })
-    expect(screen.getByRole("link", { name: "Child" })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Find a group or person"), { target: { value: "Child" } })
+    fireEvent.click(screen.getByRole("button", { name: /Child/ }))
+    expect(screen.getByRole("button", { name: "View details for Child" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Collapse Parent" }))
-    expect(screen.queryByRole("link", { name: "Child" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "View details for Child" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Expand Parent" }))
-    expect(screen.getByRole("link", { name: "Child" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "View details for Child" })).toBeTruthy()
+  })
+
+  it("selects a node and moves it with the keyboard", () => {
+    render(<DGroupNetwork groups={groups} />)
+    fireEvent.click(screen.getByRole("button", { name: "View details for Parent" }))
+    expect(screen.getByRole("link", { name: "Open DGroup" }).getAttribute("href")).toBe("/small-groups/parent")
+    const handle = screen.getByRole("button", { name: "Move Parent" })
+    const card = handle.parentElement!.parentElement!
+    const before = card.style.left
+    fireEvent.keyDown(handle, { key: "ArrowRight" })
+    expect(parseFloat(card.style.left)).toBe(parseFloat(before) + 10)
   })
 })
