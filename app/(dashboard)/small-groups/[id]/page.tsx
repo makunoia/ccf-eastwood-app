@@ -4,6 +4,9 @@ import { db } from "@/lib/db"
 import { auth } from "@/lib/auth"
 import { canWrite } from "@/lib/permissions"
 import { mapCouplesInRoster } from "@/lib/family-links"
+import { withDGroupCoLeaders, withDGroupMemberStatuses } from "@/lib/small-groups/leadership-server"
+import { getMemberSpouseStates } from "@/lib/small-groups/spouse-state-server"
+import type { MemberSpouseState } from "@/lib/validations/spouse-link"
 import { logActorName } from "@/lib/small-group-log"
 import type { SmallGroupLogAction } from "@/app/generated/prisma/client"
 import { SmallGroupForm } from "../small-group-form"
@@ -16,6 +19,7 @@ type GroupMember = {
   groupStatus: "Member" | "Timothy" | "Leader" | null
   /** For Couples groups: the roster memberId of this member's spouse, if also in the group. */
   spouseId: string | null
+  spouseState?: MemberSpouseState
 }
 
 export type PendingRequest = {
@@ -134,10 +138,14 @@ async function getSmallGroup(id: string): Promise<(SmallGroupRow & {
   ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
 
   // Couples groups: pair roster members via shared Father/Mother family links
-  const couples =
+  const [[leadership], couples, groupMembers, spouseStates] = await Promise.all([
+    withDGroupCoLeaders([g]),
     g.groupType === "Couples"
-      ? await mapCouplesInRoster(g.members.map((m) => m.id))
-      : new Map<string, string>()
+      ? mapCouplesInRoster(g.members.map((m) => m.id))
+      : new Map<string, string>(),
+    withDGroupMemberStatuses(g.members),
+    g.groupType === "Couples" ? getMemberSpouseStates([g.leaderId, ...g.members.map((member) => member.id)]) : new Map<string, MemberSpouseState>(),
+  ])
 
   return {
     id: g.id,
@@ -146,6 +154,8 @@ async function getSmallGroup(id: string): Promise<(SmallGroupRow & {
     groupType: g.groupType as "Regular" | "Couples",
     leaderName: g.leader ? `${g.leader.firstName} ${g.leader.lastName}` : null,
     leaderId: g.leader?.id ?? null,
+    coLeader: leadership.coLeader,
+    leaderSpouseState: spouseStates.get(g.leaderId),
     leaderFirstName: g.leader?.firstName ?? "",
     leaderLastName: g.leader?.lastName ?? "",
     leaderEmail: g.leader?.email ?? null,
@@ -166,9 +176,10 @@ async function getSmallGroup(id: string): Promise<(SmallGroupRow & {
     scheduleDayOfWeek: g.scheduleDayOfWeek,
     scheduleTimeStart: g.scheduleTimeStart,
     scheduleTimeEnd: g.scheduleTimeEnd,
-    groupMembers: g.members.map((m) => ({
+    groupMembers: groupMembers.map((m) => ({
       ...m,
       spouseId: couples.get(m.id) ?? null,
+      spouseState: spouseStates.get(m.id),
     })),
     pendingRequests,
     logs,
@@ -221,6 +232,7 @@ export default async function SmallGroupDetailPage({
     <SmallGroupForm
       canAssignNow={canWrite(session, "Guests") && canWrite(session, "SmallGroups")}
       canRequestConfirmation={canWrite(session, "SmallGroups")}
+      canLinkSpouses={canWrite(session, "Members") && canWrite(session, "SmallGroups")}
       members={members}
       smallGroups={smallGroups}
       lifeStages={lifeStages}

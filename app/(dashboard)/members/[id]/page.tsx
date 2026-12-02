@@ -6,11 +6,13 @@ import { auth } from "@/lib/auth"
 import { canAccessEvent, canRead, canWrite, isSuperAdmin } from "@/lib/permissions"
 import type { FamilyRoleValue } from "@/lib/validations/family"
 import { findSpouse } from "@/lib/family-links"
+import { getMemberLedDGroups } from "@/lib/small-groups/leadership-server"
 import { MemberForm } from "../member-form"
 import { MemberFamilySection, type MemberFamilyEntry } from "./member-family-section"
 import { MemberCouplesMatchSection } from "./member-couples-match-section"
 import { MemberEventHistory } from "./member-event-history"
 import { MemberSmallGroups } from "./member-small-groups"
+import { AddMemberDGroupDialog } from "./add-member-dgroup-dialog"
 import { MemberMatchSection } from "./member-match-section"
 import { MemberTransferControls } from "./member-transfer-controls"
 import { MemberActivityLog, type MemberActivityEntry } from "./member-activity-log"
@@ -81,21 +83,12 @@ async function getAgeRanges() {
 }
 
 async function getMemberSmallGroupInfo(memberId: string) {
-  const [m, pendingTransferReq] = await Promise.all([
+  const [m, pendingTransferReq, ledGroups] = await Promise.all([
     db.member.findUnique({
       where: { id: memberId },
       select: {
         smallGroup: { select: { id: true, name: true, groupType: true } },
         groupStatus: true,
-        ledGroups: {
-          select: {
-            id: true,
-            name: true,
-            groupType: true,
-            _count: { select: { members: true } },
-          },
-          orderBy: { name: "asc" },
-        },
       },
     }),
     db.smallGroupMemberRequest.findFirst({
@@ -107,6 +100,7 @@ async function getMemberSmallGroupInfo(memberId: string) {
         createdAt: true,
       },
     }),
+    getMemberLedDGroups(memberId),
   ])
   if (!m) return null
   return {
@@ -118,14 +112,7 @@ async function getMemberSmallGroupInfo(memberId: string) {
           groupType: m.smallGroup.groupType,
         }
       : null,
-    ledGroups: m.ledGroups.map(
-      (g: { id: string; name: string; groupType: "Regular" | "Couples"; _count: { members: number } }) => ({
-        id: g.id,
-        name: g.name,
-        memberCount: g._count.members,
-        groupType: g.groupType,
-      }),
-    ),
+    ledGroups,
     pendingTransfer: pendingTransferReq?.smallGroup
       ? {
           id: pendingTransferReq.id,
@@ -526,6 +513,9 @@ export default async function MemberDetailPage({
             <MemberSmallGroups
               memberOf={smallGroupInfo.memberOf}
               ledGroups={smallGroupInfo.ledGroups}
+              addToGroup={!smallGroupInfo.memberOf && canWrite(session, "SmallGroups") ? (
+                <AddMemberDGroupDialog memberId={id} memberName={`${member.firstName} ${member.lastName}`} />
+              ) : undefined}
             />
             <div className="border-t" />
             {smallGroupInfo.memberOf ? (

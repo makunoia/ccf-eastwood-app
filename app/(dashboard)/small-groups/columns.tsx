@@ -27,6 +27,7 @@ import Link from "next/link"
 import { buildSelectionColumn } from "@/components/batch/selection-column"
 import { deleteSmallGroup } from "./actions"
 import { dGroupScheduleLabel } from "@/lib/small-groups/list-filters"
+import type { MemberSpouseState } from "@/lib/validations/spouse-link"
 
 export type SmallGroupRow = {
   id: string
@@ -35,6 +36,8 @@ export type SmallGroupRow = {
   groupType: "Regular" | "Couples"
   leaderName: string | null
   leaderId: string | null
+  coLeader?: { id: string; firstName: string; lastName: string } | null
+  leaderSpouseState?: MemberSpouseState
   // Extra fields used by Export — not displayed in the table
   leaderFirstName: string
   leaderLastName: string

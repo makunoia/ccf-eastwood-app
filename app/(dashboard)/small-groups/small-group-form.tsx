@@ -66,7 +66,6 @@ import {
   addCoupleToGroup,
   getSpouseForMember,
   removeMemberFromGroup,
-  updateMemberGroupStatus,
   assignGuestToGroupTemporarily,
   assignMemberTransferTemporarily,
   cancelTempAssignment,
@@ -78,6 +77,8 @@ import { searchGuests, promoteGuestToMember } from "@/app/(dashboard)/guests/act
 import { Badge } from "@/components/ui/badge"
 import { MobileFormActions } from "@/components/mobile-form-actions"
 import { type SmallGroupRow } from "./columns"
+import { DGroupSpouseLink } from "./dgroup-spouse-link"
+import type { MemberSpouseState } from "@/lib/validations/spouse-link"
 
 type GroupMember = {
   id: string
@@ -86,6 +87,7 @@ type GroupMember = {
   groupStatus: "Member" | "Timothy" | "Leader" | null
   /** For Couples groups: roster memberId of this member's spouse, if also in the group. */
   spouseId: string | null
+  spouseState?: MemberSpouseState
 }
 
 type GuestSearchResult = {
@@ -101,12 +103,6 @@ const GROUP_STATUS_COLORS: Record<string, string> = {
   Timothy: "bg-amber-100 text-amber-700",
   Leader:  "bg-[oklch(0.95_0.04_218)] text-[oklch(0.65_0.17_218)]",
 }
-
-const GROUP_STATUS_OPTIONS = [
-  { value: "Member",  label: "Member" },
-  { value: "Timothy", label: "Timothy" },
-  { value: "Leader",  label: "Leader" },
-]
 
 const POSITIVE_LOG_ACTIONS = new Set(["MemberAdded", "TempAssignmentConfirmed", "GroupCreated"])
 const NEGATIVE_LOG_ACTIONS = new Set(["MemberRemoved", "TempAssignmentRejected"])
@@ -139,6 +135,7 @@ type GroupLogEntry = {
 type Props = {
   canAssignNow?: boolean
   canRequestConfirmation?: boolean
+  canLinkSpouses?: boolean
   members: { id: string; firstName: string; lastName: string; smallGroupId: string | null }[]
   smallGroups: { id: string; name: string }[]
   lifeStages: { id: string; name: string }[]
@@ -231,6 +228,7 @@ function getInitials(name: string): string {
 export function SmallGroupForm({
   canAssignNow = false,
   canRequestConfirmation = false,
+  canLinkSpouses = false,
   members,
   smallGroups,
   lifeStages,
@@ -444,17 +442,6 @@ export function SmallGroupForm({
     }
   }
 
-  async function handleStatusChange(memberId: string, status: "Member" | "Timothy" | "Leader") {
-    if (!group) return
-    const result = await updateMemberGroupStatus(memberId, group.id, status)
-    if (result.success) {
-      toast.success("Status updated")
-      router.refresh()
-    } else {
-      toast.error(result.error)
-    }
-  }
-
   async function handleRemoveMember(memberId: string) {
     if (!group) return
     setRemovingMemberId(memberId)
@@ -644,6 +631,16 @@ export function SmallGroupForm({
                     onValueChange={(v) => set("leaderId", v)}
                     placeholder="Select a leader"
                   />
+                  {form.groupType === "Couples" && (
+                    <p className="text-xs text-muted-foreground">
+                      The leader&apos;s spouse linked in Family records also leads this DGroup.
+                    </p>
+                  )}
+                  {form.groupType === "Couples" && group && (
+                    group.groupType === "Couples" && form.leaderId === group.leaderId ? (
+                      <DGroupSpouseLink groupId={group.id} member={{ id: group.leaderId!, firstName: group.leaderFirstName, lastName: group.leaderLastName }} members={members} state={group.leaderSpouseState} canWrite={canLinkSpouses} isLeader />
+                    ) : <p className="text-xs text-muted-foreground">Save the Couples type and leader before linking a husband/wife.</p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -973,53 +970,49 @@ export function SmallGroupForm({
                 ) : (
                   <div className="rounded-md border divide-y">
                     {(rosterMembers ?? groupMembers).map((m) => (
-                      <div key={m.id} className="flex items-center gap-3 px-4 py-3">
-                        <div className="flex flex-1 min-w-0 items-center gap-2">
-                          <Link href={`/members/${m.id}`} className="min-w-0 hover:underline">
-                            <span className="text-sm font-medium">
-                              {m.firstName} {m.lastName}
-                            </span>
-                          </Link>
-                          {isCouplesGroup &&
-                            (m.spouseId ? (
-                              <Badge
-                                variant="secondary"
-                                className="gap-1 bg-rose-100 text-rose-800 border-transparent"
-                              >
-                                <IconHeart className="size-3" />
-                                {rosterNameById.get(m.spouseId)?.split(" ")[0] ?? "Couple"}
-                              </Badge>
-                            ) : (
-                              <Badge className="bg-amber-100 text-amber-700 border-transparent">
-                                No partner in group
-                              </Badge>
-                            ))}
+                      <div key={m.id} className="space-y-2 px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="flex flex-1 min-w-0 flex-wrap items-center gap-2">
+                            <Link href={`/members/${m.id}`} className="min-w-0 hover:underline">
+                              <span className="text-sm font-medium">
+                                {m.firstName} {m.lastName}
+                              </span>
+                            </Link>
+                            {isCouplesGroup &&
+                              (m.spouseId ? (
+                                <Badge
+                                  variant="secondary"
+                                  className="gap-1 bg-rose-100 text-rose-800 border-transparent"
+                                >
+                                  <IconHeart className="size-3" />
+                                  {rosterNameById.get(m.spouseId)?.split(" ")[0] ?? "Couple"}
+                                </Badge>
+                              ) : (
+                                <Badge className="bg-amber-100 text-amber-700 border-transparent">
+                                  {m.spouseState?.spouse ? "Partner outside this group" : "No partner in group"}
+                                </Badge>
+                              ))}
+                          </div>
+                          <Badge
+                            variant="secondary"
+                            className={GROUP_STATUS_COLORS[m.groupStatus ?? "Member"]}
+                          >
+                            {m.groupStatus ?? "Member"}
+                          </Badge>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => setRemoveConfirmMember(m)}
+                            disabled={removingMemberId === m.id}
+                          >
+                            <IconUserMinus className="size-4" />
+                          </Button>
                         </div>
-                        <Select
-                          value={m.groupStatus ?? ""}
-                          onValueChange={(v) => handleStatusChange(m.id, v as "Member" | "Timothy" | "Leader")}
-                        >
-                          <SelectTrigger className={`w-28 h-7 text-xs font-medium border-0 ${m.groupStatus ? GROUP_STATUS_COLORS[m.groupStatus] : "bg-slate-100 text-slate-700"}`}>
-                            <SelectValue placeholder="—" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {GROUP_STATUS_OPTIONS.map((s) => (
-                              <SelectItem key={s.value} value={s.value} className="text-xs">
-                                {s.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setRemoveConfirmMember(m)}
-                          disabled={removingMemberId === m.id}
-                        >
-                          <IconUserMinus className="size-4" />
-                        </Button>
+                        {isCouplesGroup && group && (
+                          <DGroupSpouseLink groupId={group.id} member={m} members={members} state={m.spouseState} canWrite={canLinkSpouses} />
+                        )}
                       </div>
                     ))}
                   </div>

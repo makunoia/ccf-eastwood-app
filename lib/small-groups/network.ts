@@ -1,3 +1,5 @@
+import { dGroupLeaders } from "./leadership"
+
 /** Client-safe person graph. Membership and group accountability remain distinct. */
 export type NetworkPerson = {
   id: string
@@ -14,6 +16,7 @@ export type NetworkGroup = {
   groupType: "Regular" | "Couples"
   status: string
   leader: NetworkPerson
+  coLeader?: NetworkPerson | null
   members: NetworkPerson[]
 }
 export type NetworkNode = {
@@ -53,7 +56,7 @@ export function connectedNetworkGroups(groups: NetworkGroup[]): NetworkGroup[] {
       connected.add(group.parentGroupId)
     }
     if (group.parentSatellite) connected.add(group.id)
-    for (const parent of memberships.get(group.leader.id) ?? []) if (parent !== group.id) {
+    for (const parent of dGroupLeaders(group).flatMap((leader) => memberships.get(leader.id) ?? [])) if (parent !== group.id) {
       connected.add(group.id)
       connected.add(parent)
     }
@@ -78,11 +81,15 @@ export function buildNetworkGraph(groups: NetworkGroup[]) {
   const people = new Map<string, NetworkPerson>()
   const partners = new Map<string, string>()
   for (const group of groups) {
-    if (!people.has(group.leader.id)) people.set(group.leader.id, group.leader)
+    const leaders = dGroupLeaders(group)
+    for (const leader of leaders) if (!people.has(leader.id)) people.set(leader.id, leader)
     for (const person of group.members) people.set(person.id, person)
     if (group.groupType !== "Couples") continue
-    const present = new Set([group.leader.id, ...group.members.map((person) => person.id)])
-    for (const person of group.members) {
+    const present = new Set([...leaders.map((leader) => leader.id), ...group.members.map((person) => person.id)])
+    const pairedLeaders: NetworkPerson[] = leaders.length === 2
+      ? leaders.map((leader, index) => ({ ...leader, spouseId: leaders[1 - index].id }))
+      : leaders
+    for (const person of [...pairedLeaders, ...group.members]) {
       if (person.spouseId && person.spouseId !== person.id && present.has(person.spouseId)
         && (!partners.has(person.id) || partners.get(person.id) === person.spouseId)
         && (!partners.has(person.spouseId) || partners.get(person.spouseId) === person.id)) {
@@ -123,7 +130,7 @@ export function buildNetworkGraph(groups: NetworkGroup[]) {
       addEdge(leaderId, memberId, group.id, "membership")
     }
     const parent = group.parentGroupId ? groupsById.get(group.parentGroupId) : null
-    if (parent && !parent.members.some((member) => member.id === group.leader.id)) {
+    if (parent && !parent.members.some((member) => personNodes.get(member.id) === leaderId)) {
       addEdge(personNodes.get(parent.leader.id)!, leaderId, group.id, "accountability")
     }
     if (group.parentSatellite) {

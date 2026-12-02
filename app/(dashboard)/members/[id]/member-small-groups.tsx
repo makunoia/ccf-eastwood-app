@@ -4,6 +4,7 @@ import { IconUsers } from "@tabler/icons-react"
 import { GroupTypeBadge } from "@/components/group-type-badge"
 
 type Props = {
+  addToGroup?: React.ReactNode
   memberOf: {
     id: string
     name: string
@@ -15,10 +16,11 @@ type Props = {
     name: string
     memberCount: number
     groupType: "Regular" | "Couples"
+    coLeader?: { id: string; firstName: string; lastName: string } | null
   }[]
 }
 
-export function MemberSmallGroups({ memberOf, ledGroups }: Props) {
+export function MemberSmallGroups({ memberOf, ledGroups, addToGroup }: Props) {
   return (
     <div className="max-w-2xl space-y-6">
       <section className="space-y-3">
@@ -36,9 +38,10 @@ export function MemberSmallGroups({ memberOf, ledGroups }: Props) {
             </div>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            Not a member of any group
-          </p>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">Not a member of any group</p>
+            {addToGroup}
+          </div>
         )}
       </section>
 
@@ -51,14 +54,24 @@ export function MemberSmallGroups({ memberOf, ledGroups }: Props) {
                 key={g.id}
                 className="flex items-center justify-between rounded-lg border p-3"
               >
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`/small-groups/${g.id}`}
-                    className="font-medium underline decoration-dashed underline-offset-2 decoration-foreground/50 hover:decoration-foreground transition-colors"
-                  >
-                    {g.name}
-                  </Link>
-                  <GroupTypeBadge groupType={g.groupType} />
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/small-groups/${g.id}`}
+                      className="font-medium underline decoration-dashed underline-offset-2 decoration-foreground/50 hover:decoration-foreground transition-colors"
+                    >
+                      {g.name}
+                    </Link>
+                    <GroupTypeBadge groupType={g.groupType} />
+                  </div>
+                  {g.coLeader && (
+                    <p className="text-xs text-muted-foreground">
+                      Leading with{" "}
+                      <Link href={`/members/${g.coLeader.id}`} className="underline decoration-dashed underline-offset-2">
+                        {g.coLeader.firstName} {g.coLeader.lastName}
+                      </Link>
+                    </p>
+                  )}
                 </div>
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <IconUsers className="size-3" />

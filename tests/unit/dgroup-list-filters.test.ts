@@ -40,6 +40,22 @@ describe("DGroup list filters", () => {
   it("distinguishes outside satellites from unparented groups", () => {
     expect(dGroupFilterWhere(parseDGroupFilters({ parent: "satellite" }))).toEqual({ AND: [{ parentGroupId: null, parentSatellite: { not: null }, NOT: { parentSatellite: "" } }] })
   })
+
+  it("includes resolved co-leaders only for Couples groups", () => {
+    const spouse = { id: "spouse", firstName: "Maria", lastName: "Santos" }
+    const leadership = [
+      { id: "couples", groupType: "Couples", coLeader: spouse },
+      { id: "regular", groupType: "Regular", coLeader: spouse },
+    ]
+    expect(dGroupFilterWhere(parseDGroupFilters({ leader: "spouse" }), leadership)).toEqual({
+      AND: [{ OR: [{ leaderId: "spouse" }, { id: { in: ["couples"] } }] }],
+    })
+    const search = dGroupFilterWhere(parseDGroupFilters({ search: "maria santos" }), leadership)
+    expect(search.AND).toContainEqual({ AND: [
+      { OR: expect.arrayContaining([{ id: { in: ["couples"] } }]) },
+      { OR: expect.arrayContaining([{ id: { in: ["couples"] } }]) },
+    ] })
+  })
 })
 
 describe("DGroup schedule labels", () => {

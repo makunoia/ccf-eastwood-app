@@ -5,7 +5,9 @@ import {
   SmallGroupRequestOrigin,
 } from "@/app/generated/prisma/client"
 import { db } from "@/lib/db"
-import { mapCouplesInRoster } from "@/lib/family-links"
+import { getNetworkGroups } from "@/lib/small-groups/network-server"
+import { withDGroupCoLeaders } from "@/lib/small-groups/leadership-server"
+import { dGroupLeaders } from "@/lib/small-groups/leadership"
 import { DGroupNetwork } from "./dgroup-network"
 import { auth } from "@/lib/auth"
 import { canExport, canImport, canWrite } from "@/lib/permissions"
@@ -32,25 +34,6 @@ export const metadata: Metadata = {
   title: "DGroups",
 }
 
-async function getNetworkGroups() {
-  const groups = await db.smallGroup.findMany({
-    orderBy: { name: "asc" },
-    select: {
-      id: true, name: true, parentGroupId: true, parentSatellite: true, groupType: true, status: true,
-      leader: { select: { id: true, firstName: true, lastName: true } },
-      members: { orderBy: [{ lastName: "asc" }, { firstName: "asc" }], select: { id: true, firstName: true, lastName: true, groupStatus: true } },
-    },
-  })
-  const spousePairs = await mapCouplesInRoster([...new Set(groups
-    .filter((group) => group.groupType === "Couples")
-    .flatMap((group) => [group.leader.id, ...group.members.map((member) => member.id)]))])
-  return groups.map((group) => ({
-    ...group,
-    leader: { ...group.leader, spouseId: spousePairs.get(group.leader.id) ?? null },
-    members: group.members.map((member) => ({ ...member, spouseId: spousePairs.get(member.id) ?? null })),
-  }))
-}
-
 async function getSmallGroups(where: Prisma.SmallGroupWhereInput): Promise<SmallGroupRow[]> {
   const groups = await db.smallGroup.findMany({
     where,
@@ -68,12 +51,12 @@ async function getSmallGroups(where: Prisma.SmallGroupWhereInput): Promise<Small
     },
   })
 
-  return groups.map((g) => ({
+  return (await withDGroupCoLeaders(groups)).map((g) => ({
     id: g.id,
     name: g.name,
     status: g.status as "Active" | "Pending" | "Inactive",
     groupType: g.groupType as "Regular" | "Couples",
-    leaderName: g.leader ? `${g.leader.firstName} ${g.leader.lastName}` : null,
+    leaderName: dGroupLeaders(g).map((leader) => `${leader.firstName} ${leader.lastName}`).join(" & "),
     leaderId: g.leader?.id ?? null,
     leaderFirstName: g.leader?.firstName ?? "",
     leaderLastName: g.leader?.lastName ?? "",
@@ -201,7 +184,14 @@ export default async function SmallGroupsPage({
   const params = await searchParams
   const tab = (params.tab as string) || "all"
   const filters = parseDGroupFilters(params)
-  const where = dGroupFilterWhere(filters)
+  const filterGroupsPromise = tab === "all" ? db.smallGroup.findMany({
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, groupType: true, locationCity: true, language: true, leader: { select: { id: true, firstName: true, lastName: true } } },
+  }).then(withDGroupCoLeaders) : Promise.resolve([])
+  const groupsPromise = tab !== "all" ? Promise.resolve([])
+    : filters.leader || filters.search
+      ? filterGroupsPromise.then((leadership) => getSmallGroups(dGroupFilterWhere(filters, leadership)))
+      : getSmallGroups(dGroupFilterWhere(filters))
 
   const [session, pendingRequestCount, seekerCount, groups, lifeStages, requests, seekers, filterGroups, network] =
     await Promise.all([
@@ -217,16 +207,13 @@ export default async function SmallGroupsPage({
         },
       }),
       countSeekerRequests(),
-      tab === "all" ? getSmallGroups(where) : Promise.resolve([]),
+      groupsPromise,
       tab === "all"
         ? db.lifeStage.findMany({ orderBy: { order: "asc" }, select: { id: true, name: true } })
         : Promise.resolve([]),
       tab === "requests" ? getPendingRequests() : Promise.resolve([]),
       tab === "seeking" ? getSeekers() : Promise.resolve([]),
-      tab === "all" ? db.smallGroup.findMany({
-        orderBy: { name: "asc" },
-        select: { id: true, name: true, locationCity: true, language: true, leader: { select: { id: true, firstName: true, lastName: true } } },
-      }) : Promise.resolve([]),
+      filterGroupsPromise,
       tab === "network" ? getNetworkGroups() : Promise.resolve([]),
     ])
 
@@ -292,7 +279,7 @@ export default async function SmallGroupsPage({
               cities={[...new Set(filterGroups.flatMap((g) => g.locationCity ? [g.locationCity] : []))].sort((a, b) => a.localeCompare(b))}
               languages={[...new Set(filterGroups.flatMap((g) => g.language))].sort((a, b) => a.localeCompare(b))}
               parentGroups={filterGroups.map(({ id, name }) => ({ id, name }))}
-              leaders={[...new Map(filterGroups.map((g) => [g.leader.id, { id: g.leader.id, name: `${g.leader.firstName} ${g.leader.lastName}` }])).values()].sort((a, b) => a.name.localeCompare(b.name))}
+              leaders={[...new Map(filterGroups.flatMap((g) => dGroupLeaders(g).map((leader) => [leader.id, { id: leader.id, name: `${leader.firstName} ${leader.lastName}` }] as const))).values()].sort((a, b) => a.name.localeCompare(b.name))}
             />
             <SmallGroupsTable groups={groups} canWrite={selectionEnabled} />
           </>
