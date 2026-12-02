@@ -6,10 +6,11 @@ import NetworkCanvas from "@/app/(dashboard)/small-groups/dgroup-network-canvas"
 import { buildNetworkGraph, connectedNetworkGroups, withoutIsolatedNetworkNodes, layoutNetwork, type NetworkGroup } from "@/lib/small-groups/network"
 import { pickNetworkLabels } from "@/lib/small-groups/network-labels"
 import { disconnectedDGroupNetwork } from "@/tests/fixtures/dgroup-network"
+import { dGroupLeaders, isDGroupLeader } from "@/lib/small-groups/leadership"
 
 const person = (id: string, firstName: string, spouseId: string | null = null) => ({ id, firstName, lastName: "Person", spouseId, groupStatus: "Member" })
 const groups: NetworkGroup[] = [
-  { id: "parent", name: "Parent", parentGroupId: null, parentSatellite: null, groupType: "Couples", status: "Active", leader: person("leader", "Leader"), members: [person("leader", "Leader", "spouse"), person("spouse", "Spouse", "leader"), person("member", "Member")] },
+  { id: "parent", name: "Parent", parentGroupId: null, parentSatellite: null, groupType: "Couples", status: "Active", leader: person("leader", "Leader"), coLeader: person("spouse", "Spouse"), members: [person("leader", "Leader", "spouse"), person("spouse", "Spouse", "leader"), person("member", "Member")] },
   { id: "child", name: "Child", parentGroupId: "parent", parentSatellite: null, groupType: "Regular", status: "Active", leader: person("member", "Member"), members: [person("new", "New")] },
   { id: "missing", name: "Missing leader group", parentGroupId: "parent", parentSatellite: null, groupType: "Regular", status: "Active", leader: person("absent", "Absent"), members: [] },
 ]
@@ -70,6 +71,36 @@ describe("person network graph", () => {
     const input = [{ ...groups[0], groupType: "Regular" as const }, { ...groups[1], members: [person("new", "New", "not-present")] }]
     const graph = buildNetworkGraph(input)
     expect(graph.nodes.every((node) => node.people.length === 1)).toBe(true)
+  })
+
+  it("shows both Couples leaders even when neither is on their own roster", () => {
+    const group = { ...groups[0], members: [person("member", "Member")] }
+    const graph = buildNetworkGraph([group])
+    const couple = graph.nodes.find((node) => node.people.length === 2)!
+    expect(couple.people.map((p) => p.id)).toEqual(["leader", "spouse"])
+    expect(couple.leads).toEqual([group])
+    expect(couple.belongsTo).toEqual([])
+    expect(graph.edges).toHaveLength(1)
+    expect(isDGroupLeader(group, "spouse")).toBe(true)
+    expect(dGroupLeaders({ ...group, groupType: "Regular" }).map((p) => p.id)).toEqual(["leader"])
+  })
+
+  it("keeps a couples group connected through only the co-leader's upstream membership", () => {
+    const parent = { ...groups[1], id: "upstream", parentGroupId: null, members: [person("spouse", "Spouse")] }
+    const couple = { ...groups[0], members: [] }
+    expect(connectedNetworkGroups([parent, couple])).toEqual([parent, couple])
+    const graph = buildNetworkGraph([parent, { ...couple, parentGroupId: parent.id }])
+    expect(graph.edges).toHaveLength(1)
+    expect(graph.edges[0]).toMatchObject({ source: graph.personNodes.get("member"), target: graph.personNodes.get("leader"), kind: "membership" })
+  })
+
+  it("keeps each spouse's Regular leadership distinct within a paired node", () => {
+    const regular = { ...groups[1], leader: person("spouse", "Spouse") }
+    const graph = buildNetworkGraph([groups[0], regular])
+    const couple = graph.nodes.find((node) => node.people.length === 2)!
+    expect(couple.leads.map((group) => group.id)).toEqual(["parent", "child"])
+    expect(dGroupLeaders(regular).map((leader) => leader.id)).toEqual(["spouse"])
+    expect(isDGroupLeader(regular, "leader")).toBe(false)
   })
 
   it("keeps multiple groups led by the same person on one node", () => {
@@ -146,7 +177,21 @@ describe("network explorer", () => {
     const panel = screen.getByRole("complementary", { name: "Person details" })
     expect(within(panel).getAllByRole("link", { name: "Parent" })[0].getAttribute("href")).toBe("/small-groups/parent")
     expect(within(panel).getByRole("link", { name: "Open Spouse Person’s profile" })).toBeTruthy()
-    expect(within(panel).getByText(/Membership and leadership remain individual/)).toBeTruthy()
+    expect(within(panel).getByText(/Spouses lead Couples DGroups together/)).toBeTruthy()
+  })
+
+  it("counts both spouses as leaders, fills both dots, and names both in group details", () => {
+    render(<NetworkCanvas groups={[{ ...groups[0], parentSatellite: "CCF Ortigas", members: [person("member", "Member")] }]} />)
+    expect(screen.getByText("2 leaders")).toBeTruthy()
+    const node = screen.getByRole("button", { name: /View Leader Person & Spouse Person/ })
+    const dots = node.querySelectorAll('circle[cx]')
+    expect(dots).toHaveLength(2)
+    for (const dot of dots) expect(dot.getAttribute("fill")).toBe("var(--network-fg)")
+    fireEvent.keyDown(node, { key: "Enter" })
+    const panel = screen.getByRole("complementary", { name: "Person details" })
+    expect(within(panel).getByText(/Couples · Active · Leader Person & Spouse Person/)).toBeTruthy()
+    expect(within(panel).queryByText("Belongs to")).toBeNull()
+    expect(within(panel).getByRole("link", { name: "Open Spouse Person’s profile" }).getAttribute("href")).toBe("/members/spouse")
   })
 
   it("finds member names and group names and selects the real person", () => {

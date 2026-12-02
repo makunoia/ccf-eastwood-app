@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { IconArrowsMaximize, IconArrowsMinimize, IconFocusCentered, IconMinus, IconPlus, IconRefresh, IconSearch, IconX } from "@tabler/icons-react"
 import { buildNetworkGraph, connectedNetworkGroups, withoutIsolatedNetworkNodes, layoutNetwork, networkEdgePath, personName, type NetworkGroup, type NetworkLayout, type NetworkNode } from "@/lib/small-groups/network"
 import { useNetworkCanvas } from "@/lib/hooks/use-network-canvas"
+import { dGroupLeaders, isDGroupLeader } from "@/lib/small-groups/leadership"
 import styles from "./dgroup-network.module.css"
 
 const LAYOUTS: { id: NetworkLayout; label: string }[] = [{ id: "radial", label: "Radial" }, { id: "topdown", label: "Top-down" }, { id: "horizontal", label: "Horizontal" }]
@@ -46,7 +47,7 @@ export default function NetworkCanvas({ groups }: { groups: NetworkGroup[] }) {
   const visibleIds = matches ?? cluster
   const direct = selected ? graph.edges.filter((edge) => edge.source === selected.id).map((edge) => byId.get(edge.target)!).filter((node, index, array) => array.findIndex((item) => item.id === node.id) === index) : []
   const upstream = selected ? graph.edges.filter((edge) => edge.target === selected.id).map((edge) => byId.get(edge.source)!).filter((node, index, array) => array.findIndex((item) => item.id === node.id) === index) : []
-  const leaders = graph.nodes.reduce((sum, node) => sum + node.people.filter((person) => node.leads.some((group) => group.leader.id === person.id)).length, 0)
+  const leaders = graph.nodes.reduce((sum, node) => sum + node.people.filter((person) => node.leads.some((group) => isDGroupLeader(group, person.id))).length, 0)
   const members = graph.nodes.reduce((sum, node) => sum + node.people.length, 0)
   const roots = positioned.filter((node) => node.depth === 0)
   const hiddenGroups = groups.length - graph.groups.size
@@ -91,8 +92,8 @@ export default function NetworkCanvas({ groups }: { groups: NetworkGroup[] }) {
             <circle r="22" fill="transparent" />
             <circle className={styles.focusRing} r="17" fill="none" stroke="var(--network-accent)" />
             {(isSelected || hoverId === node.id) && <circle r="16" fill="none" stroke="var(--network-accent)" strokeWidth="1" />}
-            <circle cx={node.people.length === 2 ? -4 : 0} r={radius} fill={node.satellite || node.leads.some((group) => group.leader.id === node.people[0]?.id) ? "var(--network-fg)" : "var(--network-bg)"} stroke={isSelected || cluster?.has(node.id) ? "var(--network-accent)" : "var(--network-fg)"} strokeWidth="1.2" />
-            {node.people.length === 2 && <circle cx="5" r={radius} fill={node.leads.some((group) => group.leader.id === node.people[1].id) ? "var(--network-fg)" : "var(--network-bg)"} stroke={isSelected || cluster?.has(node.id) ? "var(--network-accent)" : "var(--network-fg)"} strokeWidth="1.2" />}
+            <circle cx={node.people.length === 2 ? -4 : 0} r={radius} fill={node.satellite || node.leads.some((group) => isDGroupLeader(group, node.people[0]?.id)) ? "var(--network-fg)" : "var(--network-bg)"} stroke={isSelected || cluster?.has(node.id) ? "var(--network-accent)" : "var(--network-fg)"} strokeWidth="1.2" />
+            {node.people.length === 2 && <circle cx="5" r={radius} fill={node.leads.some((group) => isDGroupLeader(group, node.people[1].id)) ? "var(--network-fg)" : "var(--network-bg)"} stroke={isSelected || cluster?.has(node.id) ? "var(--network-accent)" : "var(--network-fg)"} strokeWidth="1.2" />}
             {node.satellite && <circle r="13" fill="none" stroke="var(--network-muted)" strokeDasharray="2 3" />}
             {showLabel && <text ref={(element) => registerLabel(node.id, element, isSelected ? 100 : hoverId === node.id ? 90 : matches?.has(node.id) ? 80 : node.depth === 0 ? 20 : 10)} className={styles.label} x={labelX} y={labelY} textAnchor={labelX === 0 ? "middle" : left ? "end" : "start"} dominantBaseline="middle">{node.name}</text>}
           </g>
@@ -113,7 +114,28 @@ export default function NetworkCanvas({ groups }: { groups: NetworkGroup[] }) {
     </div>
     <div className={styles.toolbar}><div className={styles.layouts} aria-label="Network layout">{LAYOUTS.map((layout) => <Button variant="ghost" key={layout.id} type="button" aria-pressed={mode === layout.id} onClick={() => { setMode(layout.id); setHoverId(null) }}>{layout.label}</Button>)}</div><Button variant="ghost" type="button" className={styles.iconButton} aria-label={fullscreen ? "Exit expanded canvas" : "Expand canvas"} onClick={() => { setFullscreen(!fullscreen) }}>{fullscreen ? <IconArrowsMinimize size={16} /> : <IconArrowsMaximize size={16} />}</Button></div>
     <div className={styles.search}><label className={styles.searchField}><IconSearch size={14} aria-hidden="true" /><span className="sr-only">Find a person or DGroup</span><Input className="h-auto rounded-none border-0 bg-transparent p-0 text-xs shadow-none focus-visible:ring-0 dark:bg-transparent" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a person or DGroup" />{search && <Button variant="ghost" type="button" aria-label="Clear search" onClick={() => setSearch("")}><IconX size={14} /></Button>}</label>{matches && <div className={styles.results} aria-label="Search results">{searchResults.length ? searchResults.map((node) => <Button variant="ghost" key={node.id} type="button" onClick={() => goto(node)}>{node.name}<small>{node.leads.map((group) => group.name).join(", ") || node.belongsTo.map((group) => group.name).join(", ")}</small></Button>) : <p className="p-3 text-xs">No people or DGroups match.</p>}</div>}</div>
-    {selected && <aside className={styles.panel} aria-label="Person details"><div className={styles.panelHeader}><span className={styles.eyebrow}>{selected.satellite ? "Other satellite" : selected.people.length === 2 ? "Couple" : selected.leads.length ? "DGroup leader" : "Member"}</span><Button variant="ghost" type="button" aria-label="Close details" onClick={() => setSelectedId(null)}><IconX size={16} /></Button></div><h3>{selected.name}</h3>{selected.people.length === 2 && <p>Spouses are shown together. Membership and leadership remain individual.</p>}<dl>{selected.belongsTo.length > 0 && <><dt>Belongs to</dt><dd>{selected.belongsTo.map((group) => <p key={group.id}><Link href={`/small-groups/${group.id}`}>{group.name}</Link>{selected.people.length === 2 ? ` (${selected.people.filter((person) => group.members.some((member) => member.id === person.id)).map(personName).join(" & ")})` : ""}</p>)}</dd></>}{selected.leads.length > 0 && <><dt>Leads</dt><dd>{selected.leads.map((group) => <p key={group.id}><Link href={`/small-groups/${group.id}`}>{group.name}</Link> · {group.groupType === "Couples" ? "Couples" : "Regular"} · {group.status}{selected.people.length === 2 ? ` · ${personName(group.leader)}` : ""}</p>)}</dd></>}{upstream.length > 0 && <><dt>Reports to</dt><dd>{upstream.map((node) => <Button variant="ghost" key={node.id} type="button" className="h-auto min-h-9 w-full justify-start px-0 text-left text-xs whitespace-normal underline decoration-dashed underline-offset-4" onClick={() => goto(node)}>{node.name}</Button>)}</dd></>}</dl>{direct.length > 0 && <><div className={styles.eyebrow}>Direct connections · {direct.length}</div>{direct.map((node) => <Button variant="ghost" key={node.id} type="button" className={styles.connection} onClick={() => goto(node)}><span className={`${styles.dot} ${node.leads.length ? styles.solid : ""}`} /><span>{node.name}</span></Button>)}</>}<div className={styles.personLinks}>{selected.people.map((person) => <Link key={person.id} href={`/members/${person.id}`}>Open {personName(person)}’s profile</Link>)}</div><p className={styles.note}>Dragging changes this view only. DGroup assignments stay the same.</p></aside>}
+    {selected && <aside className={styles.panel} aria-label="Person details">
+      <div className={styles.panelHeader}>
+        <span className={styles.eyebrow}>{selected.satellite ? "Other satellite" : selected.people.length === 2 ? "Couple" : selected.leads.length ? "DGroup leader" : "Member"}</span>
+        <Button variant="ghost" type="button" aria-label="Close details" onClick={() => setSelectedId(null)}><IconX size={16} /></Button>
+      </div>
+      <h3>{selected.name}</h3>
+      {selected.people.length === 2 && <p>Spouses lead Couples DGroups together. Membership and Regular DGroup leadership remain individual.</p>}
+      <dl>
+        {selected.belongsTo.length > 0 && <><dt>Belongs to</dt><dd>{selected.belongsTo.map((group) => <p key={group.id}>
+          <Link href={`/small-groups/${group.id}`}>{group.name}</Link>
+          {selected.people.length === 2 ? ` (${selected.people.filter((person) => group.members.some((member) => member.id === person.id)).map(personName).join(" & ")})` : ""}
+        </p>)}</dd></>}
+        {selected.leads.length > 0 && <><dt>Leads</dt><dd>{selected.leads.map((group) => <p key={group.id}>
+          <Link href={`/small-groups/${group.id}`}>{group.name}</Link> · {group.groupType} · {group.status}
+          {selected.people.length === 2 ? ` · ${dGroupLeaders(group).map(personName).join(" & ")}` : ""}
+        </p>)}</dd></>}
+        {upstream.length > 0 && <><dt>Reports to</dt><dd>{upstream.map((node) => <Button variant="ghost" key={node.id} type="button" className="h-auto min-h-9 w-full justify-start px-0 text-left text-xs whitespace-normal underline decoration-dashed underline-offset-4" onClick={() => goto(node)}>{node.name}</Button>)}</dd></>}
+      </dl>
+      {direct.length > 0 && <><div className={styles.eyebrow}>Direct connections · {direct.length}</div>{direct.map((node) => <Button variant="ghost" key={node.id} type="button" className={styles.connection} onClick={() => goto(node)}><span className={`${styles.dot} ${node.leads.length ? styles.solid : ""}`} /><span>{node.name}</span></Button>)}</>}
+      <div className={styles.personLinks}>{selected.people.map((person) => <Link key={person.id} href={`/members/${person.id}`}>Open {personName(person)}’s profile</Link>)}</div>
+      <p className={styles.note}>Dragging changes this view only. DGroup assignments stay the same.</p>
+    </aside>}
     <div className={styles.legend} aria-label="Network legend"><span><i className={`${styles.dot} ${styles.solid}`} />Leader</span><span><i className={styles.dot} />Member</span><span><i className={`${styles.dot} ${styles.pair}`} />Couple</span><span><i className={styles.dashed} />Group accountability</span></div>
     <div className={styles.controls}><span>Drag to explore · Scroll to zoom</span><Button variant="ghost" type="button" className={styles.iconButton} aria-label="Zoom out" onClick={() => zoom(1 / 1.2)}><IconMinus size={16} /></Button><Button variant="ghost" type="button" className={styles.iconButton} aria-label="Zoom in" onClick={() => zoom(1.2)}><IconPlus size={16} /></Button><Button variant="ghost" type="button" className={styles.iconButton} aria-label="Fit network to screen" onClick={fit}><IconFocusCentered size={16} /></Button><Button variant="ghost" type="button" className={styles.iconButton} aria-label="Reset node positions" onClick={reset}><IconRefresh size={16} /></Button></div>
     {!graph.nodes.length && <div className={styles.empty}>

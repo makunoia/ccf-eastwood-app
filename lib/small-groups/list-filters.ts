@@ -1,6 +1,7 @@
 import type { Prisma } from "@/app/generated/prisma/client"
 import { allTokensMatch } from "@/lib/search/name-search"
 import { formatSchedule, formatTime } from "@/lib/format/schedule"
+import type { DGroupLeader } from "./leadership"
 
 export const DGROUP_FILTER_KEYS = [
   "search", "lifeStageId", "genderFocus", "meetingFormat", "status", "groupType",
@@ -25,13 +26,20 @@ export function parseDGroupFilters(params: Record<string, string | string[] | un
   return filters
 }
 
-export function dGroupFilterWhere(filters: DGroupFilters): Prisma.SmallGroupWhereInput {
+type LeadershipGroup = { id: string; groupType: string; coLeader?: DGroupLeader | null }
+
+export function dGroupFilterWhere(filters: DGroupFilters, leadership: LeadershipGroup[] = []): Prisma.SmallGroupWhereInput {
   const conditions: Prisma.SmallGroupWhereInput[] = []
-  const search = allTokensMatch<Prisma.SmallGroupWhereInput>(filters.search, (token) => [
-    { name: { contains: token, mode: "insensitive" } },
-    { leader: { firstName: { contains: token, mode: "insensitive" } } },
-    { leader: { lastName: { contains: token, mode: "insensitive" } } },
-  ])
+  const search = allTokensMatch<Prisma.SmallGroupWhereInput>(filters.search, (token) => {
+    const groupIds = leadership.filter((group) => group.groupType === "Couples" && group.coLeader
+      && [group.coLeader.firstName, group.coLeader.lastName].some((name) => name.toLocaleLowerCase().includes(token.toLocaleLowerCase()))).map((group) => group.id)
+    return [
+      { name: { contains: token, mode: "insensitive" } },
+      { leader: { firstName: { contains: token, mode: "insensitive" } } },
+      { leader: { lastName: { contains: token, mode: "insensitive" } } },
+      ...(groupIds.length ? [{ id: { in: groupIds } }] : []),
+    ]
+  })
   if (search) conditions.push(search)
   if (filters.lifeStageId) conditions.push(filters.lifeStageId === "missing" ? { lifeStages: { none: {} } } : { lifeStages: { some: { id: filters.lifeStageId } } })
   if (filters.genderFocus) conditions.push({ genderFocus: filters.genderFocus as "Male" | "Female" | "Mixed" })
@@ -45,7 +53,10 @@ export function dGroupFilterWhere(filters: DGroupFilters): Prisma.SmallGroupWher
   if (filters.timeOfDay === "evening") conditions.push({ scheduleTimeStart: { gte: "18:00", lt: "24:00" } })
   if (filters.city) conditions.push({ locationCity: { equals: filters.city, mode: "insensitive" } })
   if (filters.language) conditions.push({ language: { has: filters.language } })
-  if (filters.leader) conditions.push({ leaderId: filters.leader })
+  if (filters.leader) {
+    const coLedGroupIds = leadership.filter((group) => group.groupType === "Couples" && group.coLeader?.id === filters.leader).map((group) => group.id)
+    conditions.push(coLedGroupIds.length ? { OR: [{ leaderId: filters.leader }, { id: { in: coLedGroupIds } }] } : { leaderId: filters.leader })
+  }
   if (filters.parent === "missing") conditions.push({ parentGroupId: null, OR: [{ parentSatellite: null }, { parentSatellite: "" }] })
   else if (filters.parent === "satellite") conditions.push({ parentGroupId: null, parentSatellite: { not: null }, NOT: { parentSatellite: "" } })
   else if (filters.parent) conditions.push({ parentGroupId: filters.parent })
