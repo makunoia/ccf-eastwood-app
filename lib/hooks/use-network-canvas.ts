@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef } from "react"
 import { networkEdgePath, type NetworkEdge, type NetworkLayout, type Point, type PositionedNode } from "@/lib/small-groups/network"
+import { pickNetworkLabels, type NetworkLabelBox } from "@/lib/small-groups/network-labels"
 
 type View = Point & { scale: number }
 type Pointer = { start: Point; origin: Point; nodeId: string | null; moved: boolean }
-const clampZoom = (scale: number) => Math.max(0.08, Math.min(4, scale))
+const clampZoom = (scale: number) => Math.max(0.001, Math.min(4, scale))
 
 /** Transient gestures write SVG attributes in one animation frame, outside React. */
 export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], layout: NetworkLayout, onSelect: (id: string | null) => void) {
@@ -13,8 +14,8 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
   const world = useRef<SVGGElement>(null)
   const nodeElements = useRef(new Map<string, SVGGElement>())
   const edgeElements = useRef(new Map<string, SVGPathElement>())
-  const labelElements = useRef(new Map<string, SVGTextElement>())
-  const labelScale = useRef(0)
+  const labelElements = useRef(new Map<string, { element: SVGTextElement; width: number; priority: number }>())
+  const viewportSize = useRef({ width: 0, height: 0 })
   const positions = useRef(new Map<string, Point>())
   const view = useRef<View>({ x: 0, y: 0, scale: 1 })
   const pointers = useRef(new Map<number, Point>())
@@ -28,13 +29,6 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
   const paint = useCallback(() => {
     const current = view.current
     world.current?.setAttribute("transform", `translate(${current.x},${current.y}) scale(${current.scale})`)
-    if (labelScale.current !== current.scale) {
-      for (const label of labelElements.current.values()) {
-        label.style.fontSize = `${11 / current.scale}px`
-        label.style.strokeWidth = `${3 / current.scale}px`
-      }
-      labelScale.current = current.scale
-    }
     const moved = movedNodes.current
     for (const id of moved) {
       const point = positions.current.get(id)
@@ -46,6 +40,28 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
       const b = positions.current.get(edge.target)
       if (a && b) edgeElements.current.get(edge.id)?.setAttribute("d", networkEdgePath(a, b, latest.current.layout))
     }
+    const boxes: NetworkLabelBox[] = []
+    const viewport = viewportSize.current
+    for (const [id, label] of labelElements.current) {
+      const point = positions.current.get(id)
+      if (!point) continue
+      label.element.style.fontSize = `${11 / current.scale}px`
+      label.element.style.strokeWidth = `${3 / current.scale}px`
+      const anchor = label.element.getAttribute("text-anchor")
+      const offsetX = Number(label.element.getAttribute("x")) * current.scale
+      const offsetY = Number(label.element.getAttribute("y")) * current.scale
+      const left = point.x * current.scale + current.x + offsetX - (anchor === "middle" ? label.width / 2 : anchor === "end" ? label.width : 0) - 5
+      const top = point.y * current.scale + current.y + offsetY - 9
+      const box = { id, left, top, width: label.width + 10, height: 18, priority: label.priority }
+      // Keep names away from the overlay controls as well as other names.
+      if (viewport.width && (left < 8 || left + box.width > viewport.width - 8 || top < (viewport.width < 800 ? 300 : 170) || top + box.height > viewport.height - 64)) continue
+      boxes.push(box)
+    }
+    const visible = pickNetworkLabels(boxes)
+    for (const [id, label] of labelElements.current) {
+      label.element.style.visibility = visible.has(id) ? "visible" : "hidden"
+      label.element.setAttribute("data-label-visible", String(visible.has(id)))
+    }
     moved.clear()
     frame.current = null
   }, [])
@@ -53,10 +69,11 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
   const fit = useCallback(() => {
     const rect = svg.current?.getBoundingClientRect()
     if (!rect?.width || !positions.current.size) return
+    viewportSize.current = { width: rect.width, height: rect.height }
     const points = [...positions.current.values()]
     let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity
     for (const point of points) { minX = Math.min(minX, point.x); minY = Math.min(minY, point.y); maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y) }
-    const top = rect.width < 800 ? 250 : 100
+    const top = rect.width < 800 ? 310 : 170
     const bottom = 70
     const scale = Math.min(1.5, clampZoom(Math.min((rect.width - 100) / Math.max(180, maxX - minX + 100), (rect.height - top - bottom) / Math.max(180, maxY - minY + 40))))
     view.current = { scale, x: rect.width / 2 - (minX + maxX) / 2 * scale, y: top + (rect.height - top - bottom) / 2 - (minY + maxY) / 2 * scale }
@@ -164,11 +181,17 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
     pinch.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
-  const registerLabel = useCallback((id: string, element: SVGTextElement | null) => {
+  const registerLabel = useCallback((id: string, element: SVGTextElement | null, priority = 0) => {
     if (!element) { labelElements.current.delete(id); return }
-    labelElements.current.set(id, element)
     element.style.fontSize = `${11 / view.current.scale}px`
     element.style.strokeWidth = `${3 / view.current.scale}px`
-  }, [])
+    // Measure once at registration, never trigger a layout read on pointermove.
+    const width = typeof element.getComputedTextLength === "function"
+      ? element.getComputedTextLength() * view.current.scale
+      : (element.textContent?.length ?? 0) * 7
+    labelElements.current.set(id, { element, width, priority })
+    element.style.visibility = "hidden"
+    schedule()
+  }, [schedule])
   return { svg, world, nodeElements, edgeElements, registerLabel, fit, focus, zoom, reset, moveNode, onPointerDown, onPointerMove, onPointerUp: (event: React.PointerEvent<SVGSVGElement>) => endPointer(event), onPointerCancel: (event: React.PointerEvent<SVGSVGElement>) => endPointer(event, true) }
 }

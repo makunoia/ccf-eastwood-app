@@ -3,7 +3,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { StrictMode } from "react"
 import NetworkCanvas from "@/app/(dashboard)/small-groups/dgroup-network-canvas"
-import { buildNetworkGraph, layoutNetwork, type NetworkGroup } from "@/lib/small-groups/network"
+import { buildNetworkGraph, connectedNetworkGroups, withoutIsolatedNetworkNodes, layoutNetwork, type NetworkGroup } from "@/lib/small-groups/network"
+import { pickNetworkLabels } from "@/lib/small-groups/network-labels"
+import { disconnectedDGroupNetwork } from "@/tests/fixtures/dgroup-network"
 
 const person = (id: string, firstName: string, spouseId: string | null = null) => ({ id, firstName, lastName: "Person", spouseId, groupStatus: "Member" })
 const groups: NetworkGroup[] = [
@@ -16,10 +18,42 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0))
   vi.stubGlobal("cancelAnimationFrame", clearTimeout)
+  Element.prototype.scrollIntoView = vi.fn()
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe("person network graph", () => {
+  it("identifies linked groups while excluding standalone groups even with a roster", () => {
+    const standalone: NetworkGroup = { ...groups[1], id: "standalone", parentGroupId: null, leader: person("solo", "Solo"), members: [person("solo-member", "Solo member")] }
+    const satellite: NetworkGroup = { ...standalone, id: "satellite", parentSatellite: "CCF Ortigas" }
+    expect(connectedNetworkGroups([...groups, standalone, satellite]).map((group) => group.id)).toEqual(["parent", "child", "missing", "satellite"])
+    expect(connectedNetworkGroups([{ ...groups[0], members: [person("leader", "Leader")] }])).toEqual([])
+  })
+
+  it("recognizes a leader's membership even without an explicit parentGroupId", () => {
+    expect(connectedNetworkGroups([groups[0], { ...groups[1], parentGroupId: null }]).map((group) => group.id)).toEqual(["parent", "child"])
+  })
+
+  it("can hide isolated dots without removing valid standalone trees", () => {
+    const isolated = { ...groups[1], id: "isolated", parentGroupId: null, leader: person("alone", "Alone"), members: [] }
+    const tree = { ...isolated, id: "tree", leader: person("tree-leader", "Tree leader"), members: [person("tree-member", "Tree member")] }
+    const graph = withoutIsolatedNetworkNodes(buildNetworkGraph([...groups, isolated, tree]))
+    expect(graph.nodes.some((node) => node.name === "Alone Person")).toBe(false)
+    expect(graph.nodes.some((node) => node.name === "Tree leader Person")).toBe(true)
+    expect(graph.nodes.some((node) => node.name === "Tree member Person")).toBe(true)
+  })
+  it("packs the reported sparse 161-person, 516-group network in two dimensions", () => {
+    const graph = buildNetworkGraph(disconnectedDGroupNetwork())
+    expect(graph.nodes).toHaveLength(161)
+    for (const mode of ["radial", "topdown", "horizontal"] as const) {
+      const nodes = layoutNetwork(graph, mode)
+      const width = Math.max(...nodes.map((node) => node.x)) - Math.min(...nodes.map((node) => node.x))
+      const height = Math.max(...nodes.map((node) => node.y)) - Math.min(...nodes.map((node) => node.y))
+      expect(width / height).toBeLessThan(3)
+      expect(height / width).toBeLessThan(3)
+      expect(new Set(nodes.filter((node) => node.depth === 0).map((node) => node.y)).size).toBeGreaterThan(1)
+    }
+  })
   it("shows one node per identity and joins verified couples including a leader", () => {
     const graph = buildNetworkGraph(groups)
     expect(graph.nodes).toHaveLength(4)
@@ -66,7 +100,45 @@ describe("person network graph", () => {
   })
 })
 
+describe("network labels", () => {
+  it("suppresses overlapping names and gives selection precedence", () => {
+    const visible = pickNetworkLabels([
+      { id: "ordinary", left: 0, top: 0, width: 150, height: 18, priority: 0 },
+      { id: "selected", left: 60, top: 0, width: 170, height: 18, priority: 100 },
+      { id: "separate", left: 0, top: 30, width: 150, height: 18, priority: 0 },
+    ])
+    expect([...visible]).toEqual(["selected", "separate"])
+  })
+
+  it("reveals names when zooming gives them enough screen space", () => {
+    const labels = [0, 1, 2].map((index) => ({ id: String(index), left: index * 20, top: 0, width: 90, height: 18, priority: 0 }))
+    expect(pickNetworkLabels(labels).size).toBe(1)
+    expect(pickNetworkLabels(labels.map((label) => ({ ...label, left: label.left * 6 }))).size).toBe(3)
+  })
+})
+
 describe("network explorer", () => {
+  it("hides standalone groups by default and can show their members without isolated dots", () => {
+    const isolated: NetworkGroup = { ...groups[1], id: "isolated", parentGroupId: null, leader: person("alone", "Alone"), members: [] }
+    const standalone: NetworkGroup = { ...isolated, id: "standalone", leader: person("solo", "Solo"), members: [person("solo-member", "Solo member")] }
+    render(<NetworkCanvas groups={[...groups, isolated, standalone]} />)
+    expect(screen.queryByRole("button", { name: /View Solo Person/ })).toBeNull()
+    expect(screen.getByRole("status").textContent).toBe("2 DGroups hidden")
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Network visibility" }), { key: "Enter" })
+    fireEvent.click(screen.getByRole("option", { name: "Hide isolated dots only" }))
+    expect(screen.getByRole("button", { name: /View Solo Person/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /View Alone Person/ })).toBeNull()
+    expect(screen.getByRole("status").textContent).toBe("1 DGroup hidden")
+  })
+
+  it("explains an empty connected view and provides one-click access to all groups", () => {
+    const isolated: NetworkGroup = { ...groups[1], id: "isolated", parentGroupId: null, leader: person("alone", "Alone"), members: [] }
+    render(<NetworkCanvas groups={[isolated]} />)
+    expect(screen.getByText("No DGroups are linked to another DGroup or satellite yet.")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Show all DGroups" }))
+    expect(screen.getByRole("button", { name: /View Alone Person/ })).toBeTruthy()
+    expect(screen.queryByText("No DGroups are linked to another DGroup or satellite yet.")).toBeNull()
+  })
   it("selects circular person nodes and exposes real groups and profiles", () => {
     render(<NetworkCanvas groups={groups} />)
     expect(screen.getByRole("button", { name: /View Leader Person & Spouse Person/ }).tagName.toLowerCase()).toBe("g")
