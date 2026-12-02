@@ -14,6 +14,10 @@
 .eyebrow { @apply font-mono text-[10px] tracking-[0.15em] uppercase text-[var(--network-muted)]; }
 .title { @apply mt-1.5 text-xl font-medium tracking-[-0.025em]; }
 .stats { @apply mt-2 flex flex-wrap gap-3.5 text-[11px] text-[var(--network-muted)] tabular-nums; }
+.scope { @apply absolute top-[126px] left-7 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--network-muted)] max-[800px]:top-[240px] max-[800px]:right-5 max-[800px]:left-5; }
+.scopeTrigger { @apply h-8! w-auto! min-w-[212px] rounded-[3px] border-[var(--network-line)] bg-[var(--network-bg)] text-xs text-[var(--network-fg)] shadow-none; }
+.scopeContent { @apply z-[70] rounded-[3px] border-[oklch(0.39_0.019_255)] bg-[oklch(0.195_0.011_255)] text-[oklch(0.92_0.008_85)]; }
+.scopeContent [data-slot="select-item"] { @apply text-xs focus:bg-[oklch(0.3_0.02_255)] focus:text-[oklch(0.92_0.008_85)]; }
 .toolbar { @apply absolute top-6 right-6 flex items-center gap-2 max-[800px]:top-[152px] max-[800px]:right-5 max-[800px]:left-5 max-[800px]:justify-between; }
 .layouts { @apply flex overflow-hidden rounded-[3px] border border-[var(--network-line)] bg-[var(--network-bg)]; }
 .layouts button { @apply min-h-9 rounded-none px-3 font-mono text-[10px] tracking-[0.04em]; }
@@ -35,7 +39,6 @@
 .node:focus-visible .focusRing { @apply opacity-100; }
 .focusRing { @apply opacity-0; }
 .label { @apply pointer-events-none fill-[var(--network-fg)] text-[11px] [paint-order:stroke] stroke-[var(--network-bg)] stroke-[4px] [stroke-linejoin:round]; }
-.overviewLabel { @apply max-[800px]:hidden; }
 .controls { @apply absolute right-6 bottom-6 flex items-center gap-1.5 max-[800px]:right-4 max-[800px]:bottom-4; }
 .controls > span { @apply mr-2 font-mono text-[10px] text-[var(--network-muted)] max-[800px]:hidden; }
 .legend { @apply pointer-events-none absolute bottom-6 left-7 flex items-center gap-[18px] text-[11px] text-[var(--network-muted)] max-[800px]:top-[208px] max-[800px]:bottom-auto max-[800px]:left-5 max-[800px]:gap-2.5 max-[800px]:text-[10px]; }
@@ -57,7 +60,7 @@
 .connection { @apply flex h-auto min-h-9 w-full items-center justify-start gap-2.5 rounded-none border-b border-[var(--network-line)] px-0 py-2.5 text-left text-xs whitespace-normal; }
 .connection span:last-child { @apply flex-1; }
 .note { @apply pt-4 text-[10px]!; }
-.empty { @apply absolute inset-x-6 top-[180px] bottom-20 grid place-content-center gap-2.5 text-center text-[13px] text-[var(--network-muted)]; }
+.empty { @apply absolute inset-x-6 top-[180px] bottom-20 grid place-content-center gap-2.5 text-center text-[13px] text-[var(--network-muted)] max-[800px]:top-[310px]; }
 @media (hover: hover) and (pointer: fine) {
   .iconButton:hover { @apply border-[var(--network-muted)] text-[var(--network-fg)]; }
   .results button:hover, .connection:hover { @apply text-[var(--network-accent)]; }

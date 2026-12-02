@@ -37,6 +37,43 @@ export type Point = { x: number; y: number }
 export type PositionedNode = NetworkNode & Point & { depth: number; angle: number; parentId: string | null }
 export const personName = (person: NetworkPerson) => `${person.firstName} ${person.lastName}`
 
+/** Keep groups linked through leader membership, explicit parents, or a satellite. */
+export function connectedNetworkGroups(groups: NetworkGroup[]): NetworkGroup[] {
+  const ids = new Set(groups.map((group) => group.id))
+  const connected = new Set<string>()
+  const memberships = new Map<string, string[]>()
+  for (const group of groups) for (const member of group.members) {
+    const list = memberships.get(member.id) ?? []
+    list.push(group.id)
+    memberships.set(member.id, list)
+  }
+  for (const group of groups) {
+    if (group.parentGroupId && group.parentGroupId !== group.id && ids.has(group.parentGroupId)) {
+      connected.add(group.id)
+      connected.add(group.parentGroupId)
+    }
+    if (group.parentSatellite) connected.add(group.id)
+    for (const parent of memberships.get(group.leader.id) ?? []) if (parent !== group.id) {
+      connected.add(group.id)
+      connected.add(parent)
+    }
+  }
+  return groups.filter((group) => connected.has(group.id))
+}
+
+/** Remove only dots with no incoming or outgoing line, preserving small trees. */
+export function withoutIsolatedNetworkNodes(graph: NetworkGraph): NetworkGraph {
+  const connected = new Set(graph.edges.flatMap((edge) => [edge.source, edge.target]))
+  const nodes = graph.nodes.filter((node) => connected.has(node.id))
+  const groupIds = new Set(nodes.flatMap((node) => [...node.leads, ...node.belongsTo].map((group) => group.id)))
+  return {
+    ...graph,
+    nodes,
+    personNodes: new Map([...graph.personNodes].filter(([, nodeId]) => connected.has(nodeId))),
+    groups: new Map([...graph.groups].filter(([groupId]) => groupIds.has(groupId))),
+  }
+}
+
 export function buildNetworkGraph(groups: NetworkGroup[]) {
   const people = new Map<string, NetworkPerson>()
   const partners = new Map<string, string>()
@@ -140,37 +177,64 @@ export function layoutNetwork(graph: NetworkGraph, mode: NetworkLayout): Positio
   for (const id of order) depths.set(id, parent.has(id) ? depths.get(parent.get(id)!)! + 1 : 0)
   for (const id of [...order].reverse()) weights.set(id, Math.max(1, (children.get(id) ?? []).reduce((sum, child) => sum + weights.get(child)!, 0)))
   const points = new Map<string, Point & { angle: number }>()
-  if (mode === "radial") {
-    let center = 0
-    for (const root of roots) {
-      const treeOrder: string[] = []
-      const stack = [root]
-      while (stack.length) { const id = stack.pop()!; treeOrder.push(id); for (const child of children.get(id) ?? []) stack.push(child) }
+  const trees: { ids: string[]; width: number; height: number; minX: number; minY: number }[] = []
+  for (const root of roots) {
+    const treeOrder: string[] = []
+    const stack = [root]
+    while (stack.length) {
+      const id = stack.pop()!
+      treeOrder.push(id)
+      for (const child of children.get(id) ?? []) stack.push(child)
+    }
+    if (mode === "radial") {
       const maxDepth = treeOrder.reduce((max, id) => Math.max(max, depths.get(id)!), 0)
-      // Space the outer ring by leaf count, rather than squeezing large trees into a fixed radius.
-      const step = Math.max(120, (weights.get(root)! * 32) / (Math.PI * 2 * Math.max(1, maxDepth)))
-      const radius = Math.max(120, maxDepth * step)
-      const cx = center + radius
+      const step = Math.max(120, (weights.get(root)! * 40) / (Math.PI * 2 * Math.max(1, maxDepth)))
       const spans = new Map<string, [number, number]>([[root, [0, Math.PI * 2]]])
       for (const id of treeOrder) {
-        const span = spans.get(id)
-        if (!span) continue
+        const span = spans.get(id)!
         const angle = (span[0] + span[1]) / 2 - Math.PI / 2
         const depth = depths.get(id)!
-        points.set(id, { x: cx + Math.cos(angle) * depth * step, y: Math.sin(angle) * depth * step, angle })
+        points.set(id, { x: Math.cos(angle) * depth * step, y: Math.sin(angle) * depth * step, angle })
         let cursor = span[0]
-        for (const child of children.get(id) ?? []) { const end = cursor + (span[1] - span[0]) * weights.get(child)! / weights.get(id)!; spans.set(child, [cursor, end]); cursor = end }
+        for (const child of children.get(id) ?? []) {
+          const end = cursor + (span[1] - span[0]) * weights.get(child)! / weights.get(id)!
+          spans.set(child, [cursor, end])
+          cursor = end
+        }
       }
-      center += radius * 2 + 180
+    } else {
+      let cursor = 0
+      for (const id of [...treeOrder].reverse()) {
+        const descendants = children.get(id) ?? []
+        const breadth = descendants.length ? (points.get(descendants[0])!.x + points.get(descendants[descendants.length - 1])!.x) / 2 : cursor++ * 84
+        points.set(id, { x: breadth, y: depths.get(id)! * 180, angle: 0 })
+      }
+      if (mode === "horizontal") for (const id of treeOrder) { const point = points.get(id)!; const x = point.x; point.x = point.y; point.y = x }
     }
-  } else {
-    let cursor = 0
-    for (const id of [...order].reverse()) {
-      const descendants = children.get(id) ?? []
-      const breadth = descendants.length ? (points.get(descendants[0])!.x + points.get(descendants[descendants.length - 1])!.x) / 2 : cursor++ * 72
-      points.set(id, { x: breadth, y: depths.get(id)! * 180, angle: 0 })
+    let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity
+    for (const id of treeOrder) {
+      const point = points.get(id)!
+      minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x)
+      minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y)
     }
-    if (mode === "horizontal") for (const point of points.values()) { const x = point.x; point.x = point.y; point.y = x }
+    // Isolated leaders need room for a name, not a whole empty radial ring.
+    trees.push({ ids: treeOrder, width: Math.max(200, maxX - minX + 160), height: Math.max(120, maxY - minY + 100), minX, minY })
+  }
+  // Pack independent trees into shelves near a square. A single row made the
+  // fit-to-screen zoom collapse sparse real-world networks into a strip.
+  trees.sort((a, b) => b.height - a.height || b.width - a.width)
+  const area = trees.reduce((sum, tree) => sum + tree.width * tree.height, 0)
+  const targetWidth = Math.max(Math.sqrt(area * 1.4), trees.reduce((max, tree) => Math.max(max, tree.width), 200))
+  let x = 0; let y = 0; let shelfHeight = 0
+  for (const tree of trees) {
+    if (x > 0 && x + tree.width > targetWidth) { x = 0; y += shelfHeight + 40; shelfHeight = 0 }
+    for (const id of tree.ids) {
+      const point = points.get(id)!
+      point.x += x + 80 - tree.minX
+      point.y += y + 50 - tree.minY
+    }
+    x += tree.width + 40
+    shelfHeight = Math.max(shelfHeight, tree.height)
   }
   return graph.nodes.map((node) => ({ ...nodes.get(node.id)!, ...points.get(node.id)!, depth: depths.get(node.id)!, parentId: parent.get(node.id) ?? null }))
 }
