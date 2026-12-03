@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { IconAdjustmentsHorizontal, IconAlertTriangle, IconDoorEnter, IconNumbers, IconPlugConnected, IconTags, IconUsers } from "@tabler/icons-react"
+import { IconAdjustmentsHorizontal, IconAlertTriangle, IconNumbers, IconPlugConnected, IconTags, IconUsers } from "@tabler/icons-react"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
 export const metadata: Metadata = {
@@ -43,12 +43,6 @@ const sections = [
     description: "Find and resolve Guest and Member records sharing the same phone or email address",
     icon: IconAlertTriangle,
     href: "/settings/duplicate-profiles",
-  },
-  {
-    title: "Join Page",
-    description: "Customize the public page where guests can find and request to join a DGroup",
-    icon: IconDoorEnter,
-    href: "/settings/join-page",
   },
 ]
 

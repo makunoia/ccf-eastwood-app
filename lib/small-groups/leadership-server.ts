@@ -1,5 +1,6 @@
 import "server-only"
 import { db } from "@/lib/db"
+import type { Prisma } from "@/app/generated/prisma/client"
 import { SPOUSE_ROLES } from "@/lib/family-links"
 import type { DGroupLeader } from "./leadership"
 import {
@@ -9,10 +10,10 @@ import {
 } from "@/lib/volunteers/leadership"
 
 /** Resolve whole families, so a spouse need not already be on a group's roster. */
-async function memberSpouses(memberIds: string[]): Promise<Map<string, DGroupLeader>> {
+async function memberSpouses(memberIds: string[], client: Pick<Prisma.TransactionClient, "family"> = db): Promise<Map<string, DGroupLeader>> {
   const spouses = new Map<string, DGroupLeader>()
   if (!memberIds.length) return spouses
-  const families = await db.family.findMany({
+  const families = await client.family.findMany({
     where: { members: { some: { memberId: { in: memberIds }, role: { in: [...SPOUSE_ROLES] } } } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: {
@@ -34,8 +35,8 @@ async function memberSpouses(memberIds: string[]): Promise<Map<string, DGroupLea
 }
 
 /** One batched read for the set, used by the map and DGroup list. */
-export async function withDGroupCoLeaders<T extends { groupType: string; leader: DGroupLeader }>(groups: T[]) {
-  const spouses = await memberSpouses([...new Set(groups.filter((group) => group.groupType === "Couples").map((group) => group.leader.id))])
+export async function withDGroupCoLeaders<T extends { groupType: string; leader: DGroupLeader }>(groups: T[], client: Pick<Prisma.TransactionClient, "family"> = db) {
+  const spouses = await memberSpouses([...new Set(groups.filter((group) => group.groupType === "Couples").map((group) => group.leader.id))], client)
   return groups.map((group) => ({
     ...group,
     coLeader: group.groupType === "Couples" ? spouses.get(group.leader.id) ?? null : null,

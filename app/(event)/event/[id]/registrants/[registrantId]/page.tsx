@@ -57,6 +57,11 @@ async function getRegistrant(registrantId: string, eventId: string) {
       dietaryPreference: true,
       dietaryOther: true,
       attendedAt: true,
+      event: {
+        select: {
+          modules: { where: { type: "Breakout" }, select: { id: true } },
+        },
+      },
       member: {
         select: {
           id: true,
@@ -144,16 +149,14 @@ export default async function RegistrantDetailPage({
   const registrant = await getRegistrant(registrantId, eventId)
   if (!registrant) notFound()
 
-  // Resolved against the day rather than the event: under a Collab the tables in
-  // play belong to the cluster, and a seat there links into the cluster
-  // workspace. See lib/breakouts/registrant-placement.ts.
-  const placement = await getRegistrantPlacement({
-    id: registrant.id,
-    eventId,
-    memberId: registrant.memberId,
-    gender: registrant.member?.gender ?? registrant.guest?.gender ?? null,
-  })
-  const isAssigned = placement.seats.length > 0
+  const placement = registrant.event.modules.length > 0
+    ? await getRegistrantPlacement({
+        id: registrant.id,
+        eventId,
+        memberId: registrant.memberId,
+        gender: registrant.member?.gender ?? registrant.guest?.gender ?? null,
+      })
+    : null
 
   const name = resolveDisplayName(registrant)
 
@@ -167,7 +170,6 @@ export default async function RegistrantDetailPage({
     <Badge variant="outline">Guest</Badge>
   )
 
-  // Breakout group section — always first
   // ── Registration responses ──────────────────────────────────────────────
   // Union across contexts: we don't record which surface someone came through,
   // so a field counts as "asked" if any context collects it.
@@ -232,9 +234,9 @@ export default async function RegistrantDetailPage({
     />
   )
 
-  const breakoutSection = (
+  const breakoutSection = placement ? (
     <section className="space-y-3">
-      {isAssigned ? (
+      {placement.seats.length > 0 ? (
         <div className="space-y-3">
           <h3 className="type-label text-muted-foreground">Breakout Group</h3>
           <div className="rounded-lg border p-3">
@@ -258,7 +260,7 @@ export default async function RegistrantDetailPage({
         />
       )}
     </section>
-  )
+  ) : null
 
   const deleteSection = (
     <DeleteRegistrantSection

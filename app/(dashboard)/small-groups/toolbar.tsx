@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { IconDownload, IconPlus, IconUpload } from "@tabler/icons-react"
+import { IconCopy, IconDownload, IconPlus, IconUpload } from "@tabler/icons-react"
 import { toast } from "sonner"
 import { PageActions, type PageAction } from "@/components/page-header"
 import { ImportWizard } from "@/components/import/import-wizard"
@@ -39,9 +39,10 @@ type Props = {
   groups: SmallGroupRow[]
   canImport: boolean
   canExport: boolean
+  canManageDuplicates?: boolean
 }
 
-export function SmallGroupsToolbar({ groups, canImport, canExport }: Props) {
+export function SmallGroupsToolbar({ groups, canImport, canExport, canManageDuplicates = false }: Props) {
   const [importOpen, setImportOpen] = React.useState(false)
 
   function handleExport() {
@@ -54,6 +55,7 @@ export function SmallGroupsToolbar({ groups, canImport, canExport }: Props) {
   }
 
   const actions: PageAction[] = [
+    ...(canManageDuplicates ? [{ label: "Resolve duplicates", icon: <IconCopy className="size-4" />, href: "/small-groups/duplicates" }] : []),
     ...(canExport
       ? [{
           label: "Export",

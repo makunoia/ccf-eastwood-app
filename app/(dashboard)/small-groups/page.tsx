@@ -250,6 +250,7 @@ export default async function SmallGroupsPage({
                   groups={groups}
                   canImport={canImport(session, "SmallGroups")}
                   canExport={canExport(session, "SmallGroups")}
+                  canManageDuplicates={session?.user?.role === "SuperAdmin"}
                 />
               </BatchActionHeader>
             ) : tab === "requests" ? (

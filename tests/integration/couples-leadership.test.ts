@@ -47,11 +47,12 @@ describe("Couples DGroup leadership", () => {
     const network = await getNetworkGroups()
     expect(network[0].coLeader?.id).toBe(wife.id)
     const graph = buildNetworkGraph(network)
-    expect(graph.personNodes.get(husband.id)).toBe(graph.personNodes.get(wife.id))
+    expect(graph.personNodes.get(husband.id)).not.toBe(graph.personNodes.get(wife.id))
     const leaders = graph.nodes.find((node) => node.people.some((person) => person.id === wife.id))!
     expect(leaders.belongsTo).toEqual([])
     expect(leaders.leads.map((g) => g.id)).toEqual([couples.id])
-    expect(graph.edges).toHaveLength(1)
+    expect(graph.edges.filter((edge) => edge.kind === "leadership")).toHaveLength(2)
+    expect(graph.edges).toContainEqual(expect.objectContaining({ source: graph.groupNodes.get(couples.id), target: graph.personNodes.get(attendee.id), kind: "membership" }))
     const records = await db.member.findMany({ where: { id: { in: [husband.id, wife.id] } } })
     expect(records.every((m) => m.smallGroupId === null && m.groupStatus === null)).toBe(true)
   })
@@ -66,6 +67,13 @@ describe("Couples DGroup leadership", () => {
     expect((await getMemberLedDGroups(wife.id)).map((g) => g.id)).toEqual([sharedA.id, sharedB.id, wives.id])
     const network = await getNetworkGroups()
     expect(network.filter((g) => g.groupType === "Regular").every((g) => g.coLeader === null)).toBe(true)
+    expect(connectedNetworkGroups(network)).toHaveLength(4)
+    const graph = buildNetworkGraph(network)
+    const husbandNode = graph.nodes.find((node) => node.id === graph.personNodes.get(husband.id))!
+    const wifeNode = graph.nodes.find((node) => node.id === graph.personNodes.get(wife.id))!
+    expect(husbandNode.leads.map((g) => g.id)).toEqual([sharedA.id, sharedB.id, husbands.id])
+    expect(wifeNode.leads.map((g) => g.id)).toEqual([sharedA.id, sharedB.id, wives.id])
+    expect(graph.edges.some((edge) => edge.source === wifeNode.id && edge.target === graph.groupNodes.get(husbands.id))).toBe(false)
     const enriched = await withDGroupCoLeaders(await db.smallGroup.findMany({ include: { leader: true } }))
     expect(enriched.find((g) => g.id === sharedA.id)?.coLeader?.id).toBe(wife.id)
   })
@@ -79,7 +87,8 @@ describe("Couples DGroup leadership", () => {
     const network = await getNetworkGroups()
     expect(connectedNetworkGroups(network).map((g) => g.id).sort()).toEqual([shared.id, upstream.id].sort())
     const graph = buildNetworkGraph(network)
-    expect(graph.edges).toContainEqual(expect.objectContaining({ source: graph.personNodes.get(upstreamLeader.id), target: graph.personNodes.get(husband.id), kind: "membership" }))
+    expect(graph.edges).toContainEqual(expect.objectContaining({ source: graph.groupNodes.get(upstream.id), target: graph.personNodes.get(wife.id), kind: "membership" }))
+    expect(graph.edges.some((edge) => edge.kind === "membership" && edge.target === graph.personNodes.get(husband.id))).toBe(false)
   })
 
   it("finds the shared DGroup by either leader in the list filters and name search", async () => {
