@@ -1,6 +1,6 @@
 import { dGroupLeaders } from "./leadership"
 
-/** Client-safe person graph. Groups are background sectors, never graph vertices. */
+/** Client-safe person graph. Membership and group accountability remain distinct. */
 export type NetworkPerson = {
   id: string
   firstName: string
@@ -38,18 +38,6 @@ export type NetworkGraph = ReturnType<typeof buildNetworkGraph>
 export type NetworkLayout = "radial" | "topdown" | "horizontal"
 export type Point = { x: number; y: number }
 export type PositionedNode = NetworkNode & Point & { depth: number; angle: number; parentId: string | null }
-export type NetworkSector = {
-  id: string
-  groupId: string
-  leaderId: string
-  center: Point
-  startAngle: number
-  endAngle: number
-  innerRadius: number
-  outerRadius: number
-  depth: number
-  label: Point | null
-}
 export const personName = (person: NetworkPerson) => `${person.firstName} ${person.lastName}`
 
 /** Keep groups linked through leader membership, explicit parents, or a satellite. */
@@ -114,10 +102,12 @@ export function buildNetworkGraph(groups: NetworkGroup[]) {
     for (const person of group.members) people.set(person.id, person)
     if (group.groupType !== "Couples") continue
     const present = new Set([...leaders.map((leader) => leader.id), ...group.members.map((person) => person.id)])
-    const pairedLeaders = leaders.length === 2 ? leaders.map((leader, index) => ({ ...leader, spouseId: leaders[1 - index].id })) : []
+    const pairedLeaders: NetworkPerson[] = leaders.length === 2
+      ? leaders.map((leader, index) => ({ ...leader, spouseId: leaders[1 - index].id }))
+      : leaders
     for (const person of [...pairedLeaders, ...group.members]) {
       if (person.spouseId && person.spouseId !== person.id && present.has(person.spouseId)
-        && (pairedLeaders.some((leader) => leader.id === person.id)
+        && (leaders.some((leader) => leader.id === person.id)
           || (memberships.get(person.id)?.size === memberships.get(person.spouseId)?.size
             && [...memberships.get(person.id)!].every((id) => memberships.get(person.spouseId!)?.has(id))))
         && (!partners.has(person.id) || partners.get(person.id) === person.spouseId)
@@ -151,7 +141,7 @@ export function buildNetworkGraph(groups: NetworkGroup[]) {
   for (const group of groups) {
     const leaderId = personNodes.get(group.leader.id)!
     const leader = nodes.get(leaderId)!
-    if (!leader.leads.some((led) => led.id === group.id)) leader.leads.push(group)
+    leader.leads.push(group)
     for (const member of group.members) {
       const memberId = personNodes.get(member.id)!
       const node = nodes.get(memberId)!
@@ -171,29 +161,41 @@ export function buildNetworkGraph(groups: NetworkGroup[]) {
   return { nodes: [...nodes.values()], edges, personNodes, groups: groupsById }
 }
 
+/** Membership defines the hovered cohort, not everything its leader leads. */
+export function networkNodeHighlight(graph: NetworkGraph, nodeId: string | null) {
+  const node = nodeId ? graph.nodes.find((item) => item.id === nodeId) : null
+  if (!node) return null
+  // Without a recorded membership, only a single led group is unambiguous.
+  // Never choose an arbitrary group or light up all of a multi-group leader.
+  const groups = node.belongsTo.length ? node.belongsTo : node.leads.length === 1 ? node.leads : []
+  const groupIds = new Set(groups.map((group) => group.id))
+  const nodeIds = new Set([node.id])
+  const edgeIds = new Set<string>()
+  for (const group of groups) {
+    for (const person of [...dGroupLeaders(group), ...group.members]) {
+      const id = graph.personNodes.get(person.id)
+      if (id) nodeIds.add(id)
+    }
+  }
+  for (const edge of graph.edges) if (edge.kind === "membership" && groupIds.has(edge.groupId)) {
+    edgeIds.add(edge.id)
+  }
+  return { groupIds, nodeIds, edgeIds }
+}
+
 /** A spanning forest places each person once; every real edge is still drawn. */
-export function layoutNetworkScene(graph: NetworkGraph, mode: NetworkLayout): { nodes: PositionedNode[]; sectors: NetworkSector[] } {
+export function layoutNetwork(graph: NetworkGraph, mode: NetworkLayout): PositionedNode[] {
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]))
   const candidates = new Map<string, string[]>()
   const hasParent = new Set<string>()
-  const edgeGroups = new Map<string, string>()
-  function candidate(source: string, target: string, groupId: string) {
-    if (source === target) return
-    const children = candidates.get(source) ?? []
-    if (!children.includes(target)) { children.push(target); edgeGroups.set(JSON.stringify([source, target]), groupId) }
-    candidates.set(source, children)
-    hasParent.add(target)
-  }
-  // A spanning forest chooses placement only. Every real connection is drawn,
-  // including cross-links when spouses have different upward memberships.
-  for (const kind of ["membership", "accountability"] as const) for (const edge of graph.edges) if (edge.kind === kind) {
-    const parentGroup = graph.groups.get(edge.groupId)?.parentGroupId
-    const groupId = kind === "accountability" && parentGroup && nodes.get(edge.source)?.leads.some((group) => group.id === parentGroup) ? parentGroup : edge.groupId
-    candidate(edge.source, edge.target, groupId)
+  for (const edge of graph.edges) {
+    const children = candidates.get(edge.source) ?? []
+    if (!children.includes(edge.target)) children.push(edge.target)
+    candidates.set(edge.source, children)
+    hasParent.add(edge.target)
   }
   const children = new Map<string, string[]>()
   const parent = new Map<string, string>()
-  const parentGroup = new Map<string, string>()
   const seen = new Set<string>()
   const order: string[] = []
   const roots: string[] = []
@@ -210,7 +212,6 @@ export function layoutNetworkScene(graph: NetworkGraph, mode: NetworkLayout): { 
         if (seen.has(child)) continue
         seen.add(child)
         parent.set(child, current)
-        parentGroup.set(child, edgeGroups.get(JSON.stringify([current, child]))!)
         descendants.push(child)
       }
       children.set(current, descendants)
@@ -221,22 +222,9 @@ export function layoutNetworkScene(graph: NetworkGraph, mode: NetworkLayout): { 
   for (const node of graph.nodes) if (!seen.has(node.id)) traverse(node.id)
   const weights = new Map<string, number>()
   const depths = new Map<string, number>()
-  const slots = new Map<string, { groupId: string; children: string[] }[]>()
-  for (const id of order) {
-    const buckets = new Map(nodes.get(id)!.leads.map((group) => [group.id, [] as string[]]))
-    for (const child of children.get(id) ?? []) {
-      const groupId = parentGroup.get(child)!
-      const list = buckets.get(groupId) ?? []
-      list.push(child)
-      buckets.set(groupId, list)
-    }
-    slots.set(id, [...buckets].map(([groupId, descendants]) => ({ groupId, children: descendants })))
-  }
   for (const id of order) depths.set(id, parent.has(id) ? depths.get(parent.get(id)!)! + 1 : 0)
-  const slotWeight = (slot: { children: string[] }) => Math.max(1, slot.children.reduce((sum, child) => sum + weights.get(child)!, 0))
-  for (const id of [...order].reverse()) weights.set(id, Math.max(1, slots.get(id)!.reduce((sum, slot) => sum + slotWeight(slot), 0)))
+  for (const id of [...order].reverse()) weights.set(id, Math.max(1, (children.get(id) ?? []).reduce((sum, child) => sum + weights.get(child)!, 0)))
   const points = new Map<string, Point & { angle: number }>()
-  const sectors: NetworkSector[] = []
   const trees: { ids: string[]; width: number; height: number; minX: number; minY: number }[] = []
   for (const root of roots) {
     const treeOrder: string[] = []
@@ -248,49 +236,20 @@ export function layoutNetworkScene(graph: NetworkGraph, mode: NetworkLayout): { 
     }
     if (mode === "radial") {
       const maxDepth = treeOrder.reduce((max, id) => Math.max(max, depths.get(id)!), 0)
-      const step = Math.max(180, (weights.get(root)! * 44) / (Math.PI * 2 * Math.max(1, maxDepth)))
-      const core = 60
-      const maxLayer = treeOrder.reduce((max, id) => Math.max(max, depths.get(id)! + Number(slots.get(id)!.length > 0)), 1)
-      const outerRadius = core + maxLayer * step
-      const spans = new Map<string, [number, number]>([[root, [-Math.PI / 2, Math.PI * 1.5]]])
+      const step = Math.max(120, (weights.get(root)! * 40) / (Math.PI * 2 * Math.max(1, maxDepth)))
+      const spans = new Map<string, [number, number]>([[root, [0, Math.PI * 2]]])
       for (const id of treeOrder) {
         const span = spans.get(id)!
-        const angle = (span[0] + span[1]) / 2
+        const angle = (span[0] + span[1]) / 2 - Math.PI / 2
         const depth = depths.get(id)!
-        const radius = depth ? core + depth * step : 0
-        points.set(id, { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, angle })
+        points.set(id, { x: Math.cos(angle) * depth * step, y: Math.sin(angle) * depth * step, angle })
         let cursor = span[0]
-        for (const slot of slots.get(id)!) {
-          const weight = slotWeight(slot)
-          const end = cursor + (span[1] - span[0]) * weight / weights.get(id)!
-          const middle = (cursor + end) / 2
-          const innerRadius = core + depth * step
-          const labelRadius = innerRadius + step * 0.78
-          if (!nodes.get(id)!.satellite) sectors.push({
-            id: JSON.stringify([root, id, slot.groupId]), groupId: slot.groupId, leaderId: id,
-            center: { x: 0, y: 0 }, startAngle: cursor, endAngle: end,
-            innerRadius, outerRadius: innerRadius + step, depth,
-            label: { x: Math.cos(middle) * labelRadius, y: Math.sin(middle) * labelRadius },
-          })
-          let childCursor = cursor
-          for (const child of slot.children) {
-            const childEnd = childCursor + (end - cursor) * weights.get(child)! / weight
-            spans.set(child, [childCursor, childEnd])
-            // Continue terminal sectors to the outside, without inventing
-            // another person, group, or generation in their empty outer space.
-            if (!slots.get(child)!.length && innerRadius + step < outerRadius) sectors.push({
-              id: JSON.stringify([root, id, slot.groupId, child]), groupId: slot.groupId, leaderId: id,
-              center: { x: 0, y: 0 }, startAngle: childCursor, endAngle: childEnd,
-              innerRadius: innerRadius + step, outerRadius, depth, label: null,
-            })
-            childCursor = childEnd
-          }
+        for (const child of children.get(id) ?? []) {
+          const end = cursor + (span[1] - span[0]) * weights.get(child)! / weights.get(id)!
+          spans.set(child, [cursor, end])
           cursor = end
         }
       }
-      // Sector bounds, not just person dots, determine packing and fit-to-view.
-      trees.push({ ids: treeOrder, width: outerRadius * 2 + 160, height: outerRadius * 2 + 100, minX: -outerRadius, minY: -outerRadius })
-      continue
     } else {
       let cursor = 0
       for (const id of [...treeOrder].reverse()) {
@@ -317,51 +276,20 @@ export function layoutNetworkScene(graph: NetworkGraph, mode: NetworkLayout): { 
   let x = 0; let y = 0; let shelfHeight = 0
   for (const tree of trees) {
     if (x > 0 && x + tree.width > targetWidth) { x = 0; y += shelfHeight + 40; shelfHeight = 0 }
-    const dx = x + 80 - tree.minX
-    const dy = y + 50 - tree.minY
-    const treeIds = new Set(tree.ids)
-    for (const sector of sectors) if (treeIds.has(sector.leaderId)) {
-      sector.center.x += dx; sector.center.y += dy
-      if (sector.label) { sector.label.x += dx; sector.label.y += dy }
-    }
     for (const id of tree.ids) {
       const point = points.get(id)!
-      point.x += dx
-      point.y += dy
+      point.x += x + 80 - tree.minX
+      point.y += y + 50 - tree.minY
     }
     x += tree.width + 40
     shelfHeight = Math.max(shelfHeight, tree.height)
   }
-  return { nodes: graph.nodes.map((node) => ({ ...node, ...points.get(node.id)!, depth: depths.get(node.id)!, parentId: parent.get(node.id) ?? null })), sectors }
+  return graph.nodes.map((node) => ({ ...nodes.get(node.id)!, ...points.get(node.id)!, depth: depths.get(node.id)!, parentId: parent.get(node.id) ?? null }))
 }
 
-export function layoutNetwork(graph: NetworkGraph, mode: NetworkLayout): PositionedNode[] {
-  return layoutNetworkScene(graph, mode).nodes
-}
-
-export function networkEdgePath(a: Point, b: Point, mode: NetworkLayout, kind: NetworkEdge["kind"] = "membership") {
-  if (mode === "radial") {
-    if (kind === "accountability") return `M${a.x},${a.y}Q${(a.x + b.x) / 2 + (b.y - a.y) * 0.12},${(a.y + b.y) / 2 - (b.x - a.x) * 0.12} ${b.x},${b.y}`
-    return `M${a.x},${a.y}L${b.x},${b.y}`
-  }
+export function networkEdgePath(a: Point, b: Point, mode: NetworkLayout) {
+  if (mode === "radial") return `M${a.x},${a.y}L${b.x},${b.y}`
   if (mode === "topdown") { const mid = (a.y + b.y) / 2; return `M${a.x},${a.y}C${a.x},${mid} ${b.x},${mid} ${b.x},${b.y}` }
   const mid = (a.x + b.x) / 2
   return `M${a.x},${a.y}C${mid},${a.y} ${mid},${b.y} ${b.x},${b.y}`
-}
-
-/** Two arc segments also support a full 360-degree annulus without a seam. */
-export function networkSectorPath(sector: NetworkSector): string {
-  const { center, innerRadius: inner, outerRadius: outer, startAngle: start, endAngle: end } = sector
-  const point = (radius: number, angle: number) => `${center.x + Math.cos(angle) * radius},${center.y + Math.sin(angle) * radius}`
-  const mid = (start + end) / 2
-  const arc = (radius: number, a: number, b: number, sweep: number) => `A${radius},${radius} 0 ${Math.abs(b - a) > Math.PI ? 1 : 0} ${sweep} ${point(radius, b)}`
-  if (end - start >= Math.PI * 2 - 1e-9) return `M${point(outer, start)}${arc(outer, start, mid, 1)}${arc(outer, mid, end, 1)}ZM${point(inner, end)}${arc(inner, end, mid, 0)}${arc(inner, mid, start, 0)}Z`
-  return `M${point(outer, start)}${arc(outer, start, mid, 1)}${arc(outer, mid, end, 1)}L${point(inner, end)}${arc(inner, end, mid, 0)}${arc(inner, mid, start, 0)}Z`
-}
-
-/** Stable across filtering and ordering; the same group keeps its color. */
-export function networkGroupColor(groupId: string): number {
-  let hash = 0
-  for (const char of groupId) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0
-  return (hash >>> 0) % 6
 }
