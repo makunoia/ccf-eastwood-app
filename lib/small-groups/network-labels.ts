@@ -7,6 +7,12 @@ export type NetworkLabelBox = {
   priority: number
 }
 
+/** Small canvases retain recognizable names; details and accessible labels stay full. */
+export function compactNetworkLabel(value: string, maxCharacters = 15): string {
+  const characters = Array.from(value)
+  return characters.length > maxCharacters ? characters.slice(0, maxCharacters - 1).join("") + "…" : value
+}
+
 /** Screen-space collision checks, independent of SVG and the current zoom. */
 export function pickNetworkLabels(labels: NetworkLabelBox[]): Set<string> {
   const visible = new Set<string>()

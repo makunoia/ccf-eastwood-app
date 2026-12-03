@@ -1,22 +1,23 @@
 "use client"
 
 import { useCallback, useEffect, useRef } from "react"
-import { networkEdgePath, type NetworkEdge, type NetworkLayout, type Point, type PositionedNode } from "@/lib/small-groups/network"
+import { networkEdgePath, type NetworkEdge, type NetworkLayout, type NetworkSector, type Point, type PositionedNode } from "@/lib/small-groups/network"
 import { pickNetworkLabels, type NetworkLabelBox } from "@/lib/small-groups/network-labels"
 
 type View = Point & { scale: number }
-type Pointer = { start: Point; origin: Point; nodeId: string | null; moved: boolean }
+type Pointer = { start: Point; origin: Point; nodeId: string | null; selectionId: string | null; moved: boolean }
+const EMPTY_SECTORS: NetworkSector[] = []
 const clampZoom = (scale: number) => Math.max(0.001, Math.min(4, scale))
 
 /** Transient gestures write SVG attributes in one animation frame, outside React. */
-export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], layout: NetworkLayout, onSelect: (id: string | null) => void) {
+export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], layout: NetworkLayout, onSelect: (id: string | null) => void, sectors: NetworkSector[] = EMPTY_SECTORS) {
   const svg = useRef<SVGSVGElement>(null)
   const world = useRef<SVGGElement>(null)
   const nodeElements = useRef(new Map<string, SVGGElement>())
   const edgeElements = useRef(new Map<string, SVGPathElement>())
   const labelElements = useRef(new Map<string, {
-    element: SVGTextElement; width: number; compactWidth: number; height: number; priority: number; offsetX: number; anchor: string
-    secondary?: { element: SVGTSpanElement; full: string; compact: string }
+    element: SVGTextElement; width: number; compactWidth: number; height: number; priority: number; offsetX: number; anchor: string; point?: Point
+    variants: { element: SVGTSpanElement; full: string; compact: string }[]
   }>())
   const viewportSize = useRef({ width: 0, height: 0 })
   const positions = useRef(new Map<string, Point>())
@@ -26,8 +27,8 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
   const pinch = useRef<{ distance: number; world: Point; scale: number } | null>(null)
   const frame = useRef<number | null>(null)
   const movedNodes = useRef(new Set<string>())
-  const latest = useRef({ nodes, edges, layout, onSelect })
-  useEffect(() => { latest.current = { nodes, edges, layout, onSelect } }, [nodes, edges, layout, onSelect])
+  const latest = useRef({ nodes, edges, layout, onSelect, sectors })
+  useEffect(() => { latest.current = { nodes, edges, layout, onSelect, sectors } }, [nodes, edges, layout, onSelect, sectors])
 
   const paint = useCallback(() => {
     const current = view.current
@@ -46,20 +47,22 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
     const boxes: NetworkLabelBox[] = []
     const viewport = viewportSize.current
     for (const [id, label] of labelElements.current) {
-      const point = positions.current.get(id)
+      const point = label.point ?? positions.current.get(id)
       if (!point) continue
       label.element.style.fontSize = `${11 / current.scale}px`
       label.element.style.strokeWidth = `${3 / current.scale}px`
       for (const line of label.element.querySelectorAll("[data-label-secondary]")) line.setAttribute("dy", String(16 / current.scale))
       const compact = viewport.width < 800
       const width = compact ? label.compactWidth : label.width
-      if (label.secondary) {
-        const text = compact ? label.secondary.compact : label.secondary.full
-        if (label.secondary.element.textContent !== text) label.secondary.element.textContent = text
+      for (const variant of label.variants) {
+        const text = compact ? variant.compact : variant.full
+        if (variant.element.textContent !== text) variant.element.textContent = text
       }
       const anchor = label.anchor
       let offsetX = label.offsetX * current.scale
-      const offsetY = Number(label.element.getAttribute("y")) * current.scale
+      const screenY = label.element.dataset.labelScreenY
+      const offsetY = screenY === undefined ? Number(label.element.getAttribute("y")) * current.scale : Number(screenY)
+      if (screenY !== undefined) label.element.setAttribute("y", String(offsetY / current.scale))
       const screenX = point.x * current.scale + current.x
       const labelLeft = () => screenX + offsetX - (anchor === "middle" ? width / 2 : anchor === "end" ? width : 0) - 5
       // Nudge labels at the edges instead of flipping both fans into the same
@@ -94,6 +97,10 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
     const points = [...positions.current.values()]
     let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity
     for (const point of points) { minX = Math.min(minX, point.x); minY = Math.min(minY, point.y); maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y) }
+    for (const sector of latest.current.sectors) {
+      minX = Math.min(minX, sector.center.x - sector.outerRadius); maxX = Math.max(maxX, sector.center.x + sector.outerRadius)
+      minY = Math.min(minY, sector.center.y - sector.outerRadius); maxY = Math.max(maxY, sector.center.y + sector.outerRadius)
+    }
     const top = rect.width < 800 ? 310 : 170
     const bottom = 70
     const scale = Math.min(1.5, clampZoom(Math.min((rect.width - 100) / Math.max(180, maxX - minX + 100), (rect.height - top - bottom) / Math.max(180, maxY - minY + 40))))
@@ -101,7 +108,7 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
     schedule()
   }, [schedule])
   const focus = useCallback((id: string) => {
-    const point = positions.current.get(id)
+    const point = positions.current.get(id) ?? latest.current.sectors.find((sector) => `group:${sector.groupId}` === id && sector.label)?.label
     const rect = svg.current?.getBoundingClientRect()
     if (!point || !rect) return
     const scale = Math.max(0.8, view.current.scale)
@@ -124,6 +131,11 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
     schedule()
   }, [fit, schedule])
   const moveNode = useCallback((id: string, dx: number, dy: number) => {
+    if (latest.current.layout === "radial") {
+      view.current = { ...view.current, x: view.current.x + dx, y: view.current.y + dy }
+      schedule()
+      return
+    }
     const point = positions.current.get(id)
     if (!point) return
     positions.current.set(id, { x: point.x + dx, y: point.y + dy })
@@ -168,9 +180,12 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
       gesture.current = null
       return
     }
-    const nodeId = (event.target as Element).closest("[data-network-node]")?.getAttribute("data-network-node") ?? null
+    const target = event.target as Element
+    const personId = target.closest("[data-network-node]")?.getAttribute("data-network-node") ?? null
+    const groupId = target.closest("[data-network-group]")?.getAttribute("data-network-group")
+    const nodeId = layout === "radial" ? null : personId
     const origin = nodeId ? positions.current.get(nodeId) ?? point : view.current
-    gesture.current = { start: point, origin: { x: origin.x, y: origin.y }, nodeId, moved: false }
+    gesture.current = { start: point, origin: { x: origin.x, y: origin.y }, nodeId, selectionId: personId ?? (groupId ? `group:${groupId}` : null), moved: false }
   }
   function onPointerMove(event: React.PointerEvent<SVGSVGElement>) {
     if (!pointers.current.has(event.pointerId)) return
@@ -196,35 +211,36 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
   }
   function endPointer(event: React.PointerEvent<SVGSVGElement>, cancelled = false) {
     const current = gesture.current
-    if (!cancelled && current && !current.moved) latest.current.onSelect(current.nodeId)
+    if (!cancelled && current && !current.moved) latest.current.onSelect(current.selectionId)
     pointers.current.delete(event.pointerId)
     gesture.current = null
     pinch.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
-  const registerLabel = useCallback((id: string, element: SVGTextElement | null, priority = 0, height = 18) => {
+  const registerLabel = useCallback((id: string, element: SVGTextElement | null, priority = 0, height = 18, point?: Point) => {
     if (!element) { labelElements.current.delete(id); return }
     element.style.fontSize = `${11 / view.current.scale}px`
     element.style.strokeWidth = `${3 / view.current.scale}px`
     for (const line of element.querySelectorAll("[data-label-secondary]")) line.setAttribute("dy", String(16 / view.current.scale))
     // Measure once at registration, never trigger a layout read on pointermove.
     const lines = element.querySelectorAll("tspan")
-    const secondaryLine = element.querySelector<SVGTSpanElement>("[data-label-compact]")
-    const secondary = secondaryLine ? { element: secondaryLine, full: secondaryLine.dataset.labelFull!, compact: secondaryLine.dataset.labelCompact! } : undefined
+    const variants = [...element.querySelectorAll<SVGTSpanElement>("[data-label-compact]")].map((line) => ({ element: line, full: line.dataset.labelFull!, compact: line.dataset.labelCompact! }))
     const measure = () => Math.max(...[...(lines.length ? lines : [element])].map((line) => typeof line.getComputedTextLength === "function"
       ? line.getComputedTextLength() * view.current.scale
       : (line.textContent?.length ?? 0) * 7))
-    if (secondary) secondary.element.textContent = secondary.full
+    for (const variant of variants) variant.element.textContent = variant.full
     const width = measure()
-    if (secondary) secondary.element.textContent = secondary.compact
-    const compactWidth = secondary ? measure() : width
-    if (secondary) secondary.element.textContent = secondary.full
+    for (const variant of variants) variant.element.textContent = variant.compact
+    const compactWidth = variants.length ? measure() : width
+    for (const variant of variants) variant.element.textContent = variant.full
     labelElements.current.set(id, {
-      element, width, compactWidth, height, priority, secondary,
+      element, width, compactWidth, height, priority, variants, point,
       offsetX: Number(element.dataset.labelX ?? element.getAttribute("x")),
       anchor: element.dataset.labelAnchor ?? element.getAttribute("text-anchor") ?? "start",
     })
-    element.style.visibility = "hidden"
+    // Re-registering a live label during hover must not remove its hit area,
+    // otherwise mouseleave and mouseenter continually undo one another.
+    if (!element.hasAttribute("data-label-visible")) element.style.visibility = "hidden"
     schedule()
   }, [schedule])
   return { svg, world, nodeElements, edgeElements, registerLabel, fit, focus, zoom, reset, moveNode, onPointerDown, onPointerMove, onPointerUp: (event: React.PointerEvent<SVGSVGElement>) => endPointer(event), onPointerCancel: (event: React.PointerEvent<SVGSVGElement>) => endPointer(event, true) }
