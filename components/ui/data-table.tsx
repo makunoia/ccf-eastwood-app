@@ -191,9 +191,18 @@ export function DataTable<TData, TValue>({
       columnOrder: layout.order,
       pagination: effectivePagination,
     },
-    onSortingChange: setSorting,
-    onColumnFiltersChange: setColumnFilters,
+    onSortingChange: (updater) => {
+      setSorting(updater)
+      setPagination((current) => ({ ...current, pageIndex: 0 }))
+    },
+    onColumnFiltersChange: (updater) => {
+      setColumnFilters(updater)
+      setPagination((current) => ({ ...current, pageIndex: 0 }))
+    },
     onPaginationChange: setPagination,
+    // A new data array is also how server-action revalidation delivers edits
+    // and batch deletes. It must not send the admin back to the first page.
+    autoResetPageIndex: false,
     getSubRows,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
@@ -201,6 +210,14 @@ export function DataTable<TData, TValue>({
     getFilteredRowModel: getFilteredRowModel(),
     getExpandedRowModel: getExpandedRowModel(),
   })
+
+  // Deleting the last page (or narrowing the results) can leave the current
+  // index out of range. Adjust before committing an empty page, and store the
+  // correction so adding rows later cannot resurrect the old invalid index.
+  const lastPageIndex = Math.max(0, table.getPageCount() - 1)
+  if (!hidePagination && pagination.pageIndex > lastPageIndex) {
+    setPagination({ ...pagination, pageIndex: lastPageIndex })
+  }
 
   const visibleColumns = table.getVisibleLeafColumns()
   const widths = visibleColumns.map((c) => c.columnDef.meta?.width)
