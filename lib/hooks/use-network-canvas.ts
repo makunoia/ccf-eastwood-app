@@ -14,7 +14,10 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
   const world = useRef<SVGGElement>(null)
   const nodeElements = useRef(new Map<string, SVGGElement>())
   const edgeElements = useRef(new Map<string, SVGPathElement>())
-  const labelElements = useRef(new Map<string, { element: SVGTextElement; width: number; priority: number }>())
+  const labelElements = useRef(new Map<string, {
+    element: SVGTextElement; width: number; compactWidth: number; height: number; priority: number; offsetX: number; anchor: string
+    secondary?: { element: SVGTSpanElement; full: string; compact: string }
+  }>())
   const viewportSize = useRef({ width: 0, height: 0 })
   const positions = useRef(new Map<string, Point>())
   const view = useRef<View>({ x: 0, y: 0, scale: 1 })
@@ -38,7 +41,7 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
       if (!moved.has(edge.source) && !moved.has(edge.target)) continue
       const a = positions.current.get(edge.source)
       const b = positions.current.get(edge.target)
-      if (a && b) edgeElements.current.get(edge.id)?.setAttribute("d", networkEdgePath(a, b, latest.current.layout))
+      if (a && b) edgeElements.current.get(edge.id)?.setAttribute("d", networkEdgePath(a, b, latest.current.layout, edge.kind))
     }
     const boxes: NetworkLabelBox[] = []
     const viewport = viewportSize.current
@@ -47,12 +50,30 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
       if (!point) continue
       label.element.style.fontSize = `${11 / current.scale}px`
       label.element.style.strokeWidth = `${3 / current.scale}px`
-      const anchor = label.element.getAttribute("text-anchor")
-      const offsetX = Number(label.element.getAttribute("x")) * current.scale
+      for (const line of label.element.querySelectorAll("[data-label-secondary]")) line.setAttribute("dy", String(16 / current.scale))
+      const compact = viewport.width < 800
+      const width = compact ? label.compactWidth : label.width
+      if (label.secondary) {
+        const text = compact ? label.secondary.compact : label.secondary.full
+        if (label.secondary.element.textContent !== text) label.secondary.element.textContent = text
+      }
+      const anchor = label.anchor
+      let offsetX = label.offsetX * current.scale
       const offsetY = Number(label.element.getAttribute("y")) * current.scale
-      const left = point.x * current.scale + current.x + offsetX - (anchor === "middle" ? label.width / 2 : anchor === "end" ? label.width : 0) - 5
+      const screenX = point.x * current.scale + current.x
+      const labelLeft = () => screenX + offsetX - (anchor === "middle" ? width / 2 : anchor === "end" ? width : 0) - 5
+      // Nudge labels at the edges instead of flipping both fans into the same
+      // narrow gap. Offscreen people must not acquire floating edge labels.
+      if (screenX >= 0 && screenX <= viewport.width && width + 10 <= viewport.width - 16) {
+        const left = labelLeft()
+        offsetX += Math.max(8, Math.min(viewport.width - width - 18, left)) - left
+      }
+      label.element.setAttribute("text-anchor", anchor)
+      label.element.setAttribute("x", String(offsetX / current.scale))
+      for (const line of label.element.querySelectorAll("tspan")) line.setAttribute("x", String(offsetX / current.scale))
+      const left = labelLeft()
       const top = point.y * current.scale + current.y + offsetY - 9
-      const box = { id, left, top, width: label.width + 10, height: 18, priority: label.priority }
+      const box = { id, left, top, width: width + 10, height: label.height, priority: label.priority }
       // Keep names away from the overlay controls as well as other names.
       if (viewport.width && (left < 8 || left + box.width > viewport.width - 8 || top < (viewport.width < 800 ? 300 : 170) || top + box.height > viewport.height - 64)) continue
       boxes.push(box)
@@ -181,15 +202,28 @@ export function useNetworkCanvas(nodes: PositionedNode[], edges: NetworkEdge[], 
     pinch.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
-  const registerLabel = useCallback((id: string, element: SVGTextElement | null, priority = 0) => {
+  const registerLabel = useCallback((id: string, element: SVGTextElement | null, priority = 0, height = 18) => {
     if (!element) { labelElements.current.delete(id); return }
     element.style.fontSize = `${11 / view.current.scale}px`
     element.style.strokeWidth = `${3 / view.current.scale}px`
+    for (const line of element.querySelectorAll("[data-label-secondary]")) line.setAttribute("dy", String(16 / view.current.scale))
     // Measure once at registration, never trigger a layout read on pointermove.
-    const width = typeof element.getComputedTextLength === "function"
-      ? element.getComputedTextLength() * view.current.scale
-      : (element.textContent?.length ?? 0) * 7
-    labelElements.current.set(id, { element, width, priority })
+    const lines = element.querySelectorAll("tspan")
+    const secondaryLine = element.querySelector<SVGTSpanElement>("[data-label-compact]")
+    const secondary = secondaryLine ? { element: secondaryLine, full: secondaryLine.dataset.labelFull!, compact: secondaryLine.dataset.labelCompact! } : undefined
+    const measure = () => Math.max(...[...(lines.length ? lines : [element])].map((line) => typeof line.getComputedTextLength === "function"
+      ? line.getComputedTextLength() * view.current.scale
+      : (line.textContent?.length ?? 0) * 7))
+    if (secondary) secondary.element.textContent = secondary.full
+    const width = measure()
+    if (secondary) secondary.element.textContent = secondary.compact
+    const compactWidth = secondary ? measure() : width
+    if (secondary) secondary.element.textContent = secondary.full
+    labelElements.current.set(id, {
+      element, width, compactWidth, height, priority, secondary,
+      offsetX: Number(element.dataset.labelX ?? element.getAttribute("x")),
+      anchor: element.dataset.labelAnchor ?? element.getAttribute("text-anchor") ?? "start",
+    })
     element.style.visibility = "hidden"
     schedule()
   }, [schedule])

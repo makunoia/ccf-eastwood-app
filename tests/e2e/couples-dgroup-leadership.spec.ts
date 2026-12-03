@@ -50,6 +50,57 @@ const test = adminTest.extend<{ coupleCase: CoupleCase }>({
 })
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+  test(`separates a leader's Regular and Couples branches at ${viewport.width}px`, async ({ adminPage: page, coupleCase: data }, testInfo) => {
+    await page.setViewportSize(viewport)
+    const regularId = randomUUID()
+    const regularName = "Weeknight DGroup"
+    const memberIds = Array.from({ length: 7 }, () => randomUUID())
+    const familyIds = [randomUUID(), randomUUID()]
+    try {
+      await data.client.query(`INSERT INTO "SmallGroup" (id, name, "leaderId", "groupType", language, "createdAt", "updatedAt")
+        VALUES ($1, $2, $3, 'Regular', '{}', NOW(), NOW())`, [regularId, regularName, data.husbandId])
+      for (const [index, name] of ["Alex", "Ben", "Chris", "Nico", "Mia", "Paolo", "Bea"].entries()) {
+        await data.client.query(`INSERT INTO "Member" (id, "firstName", "lastName", "dateJoined", "smallGroupId", language, "createdAt", "updatedAt")
+          VALUES ($1, $2, 'Example', NOW(), $3, '{}', NOW(), NOW())`, [memberIds[index], name, index < 3 ? regularId : data.groupId])
+      }
+      for (const [index, familyId] of familyIds.entries()) {
+        await data.client.query(`INSERT INTO "Family" (id, name, "createdAt", "updatedAt") VALUES ($1, 'Example couple', NOW(), NOW())`, [familyId])
+        for (const [offset, role] of [[0, "FatherHusband"], [1, "MotherWife"]] as const) {
+          await data.client.query(`INSERT INTO "FamilyMember" (id, "familyId", "memberId", role, "createdAt", "updatedAt")
+            VALUES ($1, $2, $3, $4::"FamilyRole", NOW(), NOW())`, [randomUUID(), familyId, memberIds[3 + index * 2 + offset], role])
+        }
+      }
+      await page.goto("/small-groups?tab=network")
+      await expect(page.getByRole("button", { name: "Radial", exact: true })).toHaveAttribute("aria-pressed", "true")
+      const regular = page.getByRole("button", { name: `View ${regularName}, Regular DGroup`, exact: true })
+      const couples = page.getByRole("button", { name: `View ${data.groupName}, Couples DGroup`, exact: true })
+      await expect(regular).toBeAttached()
+      await expect(couples).toBeAttached()
+      await expect(page.locator(`path[data-group-id="${regularId}"][data-edge-kind="membership"]`)).toHaveCount(3)
+      await expect(page.locator(`path[data-group-id="${data.groupId}"][data-edge-kind="membership"]`)).toHaveCount(2)
+      const husband = page.getByRole("button", { name: `View ${data.husbandName}, DGroup leader`, exact: true })
+      await husband.focus()
+      await expect(husband).toContainText("Leads 2 DGroups")
+      await expect(regular.locator("text")).toHaveAttribute("data-label-visible", "true")
+      await expect(couples.locator("text")).toHaveAttribute("data-label-visible", "true")
+      await expect(page.getByRole("button", { name: /^View (Nico Example & Mia Example|Mia Example & Nico Example), couple$/ })).toBeAttached()
+      await page.screenshot({ path: testInfo.outputPath(`separate-branches-${viewport.width}.png`) })
+      await husband.press("Enter")
+      const panel = page.getByRole("complementary", { name: "Person details" })
+      await expect(panel.getByRole("link", { name: regularName, exact: true })).toBeVisible()
+      await expect(panel.getByRole("link", { name: data.groupName, exact: true })).toBeVisible()
+      const wife = page.getByRole("button", { name: `View ${data.wifeName}, DGroup leader`, exact: true })
+      await wife.focus()
+      await wife.press("Enter")
+      await expect(panel.getByRole("link", { name: regularName, exact: true })).toHaveCount(0)
+      await expect(panel.getByRole("link", { name: data.groupName, exact: true })).toBeVisible()
+    } finally {
+      await data.client.query(`DELETE FROM "Family" WHERE id = ANY($1)`, [familyIds])
+      await data.client.query(`DELETE FROM "Member" WHERE id = ANY($1)`, [memberIds])
+      await data.client.query(`DELETE FROM "SmallGroup" WHERE id = $1`, [regularId])
+    }
+  })
+
   test(`links a husband/wife from the ${viewport.width === 1440 ? "leader" : "roster"} on the DGroup detail page at ${viewport.width}px`, async ({ adminPage: page, coupleCase: data }, testInfo) => {
     await page.setViewportSize(viewport)
     await data.client.query(`DELETE FROM "FamilyMember" WHERE "familyId" = $1 AND "memberId" = $2`, [data.familyId, data.wifeId])
@@ -77,9 +128,12 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     const leading = page.getByRole("heading", { name: "Leading", exact: true }).locator("..")
     await expect(leading.getByRole("link", { name: data.groupName, exact: true })).toBeVisible()
     await page.goto("/small-groups?tab=network")
-    const couple = page.getByRole("button", { name: new RegExp(`View .*${data.husbandName}`) })
-    await expect(couple).toHaveAttribute("data-node-kind", "couple")
-    await expect(couple.locator('circle[cx][fill="var(--network-fg)"]')).toHaveCount(2)
+    for (const name of [data.husbandName, data.wifeName]) {
+      const leader = page.getByRole("button", { name: `View ${name}, DGroup leader`, exact: true })
+      await expect(leader).toHaveAttribute("data-node-kind", "person")
+      await expect(leader.locator('circle[cx][fill="var(--network-fg)"]')).toHaveCount(1)
+    }
+    await expect(page.locator(`path[data-edge-kind="leadership"][data-group-id="${data.groupId}"]`)).toHaveCount(2)
   })
 
   test(`shows co-leadership on both profiles and the Network map at ${viewport.width}px`, async ({ adminPage: page, coupleCase: data }, testInfo) => {
@@ -94,12 +148,14 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       await expect(page.getByText("Not a member of any group", { exact: true })).toBeVisible()
     }
     await page.goto("/small-groups?tab=network")
-    const couple = page.getByRole("button", { name: new RegExp(`View .*${data.husbandName}`) })
-    await expect(couple).toHaveAttribute("data-node-kind", "couple")
-    await expect(couple).toHaveAttribute("aria-label", new RegExp(data.wifeName))
-    await expect(couple.locator('circle[cx][fill="var(--network-fg)"]')).toHaveCount(2)
-    await couple.focus()
-    await couple.press("Enter")
+    const wife = page.getByRole("button", { name: `View ${data.wifeName}, DGroup leader`, exact: true })
+    await expect(wife).toHaveAttribute("data-node-kind", "person")
+    const branch = page.getByRole("button", { name: `View ${data.groupName}, Couples DGroup`, exact: true })
+    await expect(branch.locator("rect")).toHaveCount(0)
+    if (viewport.width >= 800) await expect(branch).toContainText(`${data.husbandName} & ${data.wifeName}`)
+    else await expect(branch.locator("[data-label-secondary]")).toHaveText("Couples")
+    await wife.focus()
+    await wife.press("Enter")
     const details = page.getByRole("complementary", { name: "Person details" })
     await expect(details.getByText(/Spouses lead Couples DGroups together/)).toBeVisible()
     await expect(details.getByRole("link", { name: data.groupName, exact: true })).toBeVisible()

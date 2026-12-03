@@ -39,6 +39,9 @@
 .node:focus-visible .focusRing { @apply opacity-100; }
 .focusRing { @apply opacity-0; }
 .label { @apply pointer-events-none fill-[var(--network-fg)] text-[11px] [paint-order:stroke] stroke-[var(--network-bg)] stroke-[4px] [stroke-linejoin:round]; }
+.branch .label { @apply pointer-events-auto font-medium; }
+.branchMeta { @apply fill-[var(--network-muted)] font-normal; }
+.branch:focus-visible .label, .branch:hover .label, .branch[aria-pressed="true"] .label { @apply fill-[var(--network-accent)] underline decoration-dashed underline-offset-4; }
 .controls { @apply absolute right-6 bottom-6 flex items-center gap-1.5 max-[800px]:right-4 max-[800px]:bottom-4; }
 .controls > span { @apply mr-2 font-mono text-[10px] text-[var(--network-muted)] max-[800px]:hidden; }
 .legend { @apply pointer-events-none absolute bottom-6 left-7 flex items-center gap-[18px] text-[11px] text-[var(--network-muted)] max-[800px]:top-[208px] max-[800px]:bottom-auto max-[800px]:left-5 max-[800px]:gap-2.5 max-[800px]:text-[10px]; }

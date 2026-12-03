@@ -8,35 +8,18 @@ export const metadata: Metadata = {
   title: { absolute: "Find Your DGroup" },
 }
 
-async function getPageData() {
-  const [settings, lifeStages] = await Promise.all([
-    db.siteSettings.findUnique({ where: { id: "singleton" } }),
+export default async function JoinSmallGroupPage() {
+  const [formConfig, lifeStages] = await Promise.all([
+    getFormConfig("JoinSmallGroup"),
     db.lifeStage.findMany({ orderBy: { order: "asc" }, select: { id: true, name: true } }),
   ])
-
-  return {
-    // SiteSettings join-page fields are the fallback; Forms-hub overrides supersede them.
-    fallback: {
-      title: settings?.joinPageTitle || "Find Your DGroup",
-      description:
-        settings?.joinPageDescription ||
-        "Tell us about yourself and we'll suggest the best DGroups for you.",
-      logoUrl: settings?.joinPageLogoUrl || null,
-      bannerUrl: settings?.joinPageBackgroundImageUrl || null,
-      primaryColor: settings?.joinPageAccentColor || null,
-    },
-    lifeStages,
-  }
-}
-
-export default async function JoinSmallGroupPage() {
-  const { fallback, lifeStages } = await getPageData()
-
-  const formConfig = await getFormConfig("JoinSmallGroup")
   if (!formConfig.isOpen) return <FormClosed />
 
   const { title, description, logoUrl, bannerUrl: backgroundImageUrl, primaryColor: accentColor } =
-    resolveFormTheme(formConfig, fallback)
+    resolveFormTheme(formConfig, {
+      title: "Find Your DGroup",
+      description: "Tell us about yourself and we'll suggest the best DGroups for you.",
+    })
 
   const hasBg = !!backgroundImageUrl || !!accentColor
 

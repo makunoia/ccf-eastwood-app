@@ -1,0 +1,263 @@
+<style>
+  #dgroup-radial-preview .church-network {
+    --church-bg: light-dark(oklch(0.99 0.005 218), oklch(0.19 0.009 218));
+    --church-surface: light-dark(oklch(0.97 0.006 218), oklch(0.235 0.009 218));
+    --church-fg: light-dark(oklch(0.25 0.01 218), oklch(0.91 0.008 218));
+    --church-muted: light-dark(oklch(0.49 0.015 218), oklch(0.71 0.014 218));
+    --church-line: light-dark(oklch(0.80 0.013 218), oklch(0.40 0.018 218));
+    --church-border: light-dark(oklch(0.90 0.009 218), oklch(0.32 0.012 218));
+    --church-accent: light-dark(oklch(0.54 0.12 218), oklch(0.76 0.10 218));
+    --church-highlight: light-dark(oklch(0.96 0.025 218), oklch(0.26 0.035 218));
+    font-family: Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--church-fg);
+    background: var(--church-bg);
+    border: 1px solid var(--church-border);
+    border-radius: 10px;
+    overflow: hidden;
+    text-align: left;
+    container-type: inline-size;
+  }
+  #dgroup-radial-preview .church-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px 0; }
+  #dgroup-radial-preview .church-header h3 { font-family: inherit; font-size: 18px; line-height: 1.4; font-weight: 600; margin: 2px 0 0; }
+  #dgroup-radial-preview .church-eyebrow { color: var(--church-muted); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+  #dgroup-radial-preview .church-mode { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--church-muted); }
+  #dgroup-radial-preview .church-mode::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--church-accent); }
+  #dgroup-radial-preview .church-map { position: relative; height: 560px; width: 100%; }
+  #dgroup-radial-preview .church-map > svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  #dgroup-radial-preview .church-map path { fill: none; stroke: var(--church-line); stroke-width: 1; }
+  #dgroup-radial-preview .church-map path[data-edge-kind="leadership"] { stroke-width: 1.5; }
+  #dgroup-radial-preview .church-map path.is-highlighted { stroke: var(--church-accent); stroke-width: 1.8; }
+  #dgroup-radial-preview .church-map path.is-dimmed { opacity: 0.35; }
+  #dgroup-radial-preview .church-edge-label { fill: var(--church-muted); font-family: inherit; font-size: 11px; paint-order: stroke; stroke: var(--church-bg); stroke-width: 7px; stroke-linejoin: round; text-anchor: middle; }
+  #dgroup-radial-preview .church-edge-label.is-highlighted { fill: var(--church-accent); }
+  #dgroup-radial-preview .church-node { position: absolute; transform: translate(-50%, -50%); }
+  #dgroup-radial-preview .church-person {
+    padding: 0; border: 0; background: transparent; color: var(--church-fg); font: inherit;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    width: 112px; min-height: 70px; gap: 3px; text-align: center;
+  }
+  #dgroup-radial-preview .church-person-marker { height: 24px; width: 24px; display: flex; align-items: center; justify-content: center; position: relative; }
+  #dgroup-radial-preview .church-person-marker::before { content: ""; display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--church-fg); border: 1px solid var(--church-fg); }
+  #dgroup-radial-preview .church-person[aria-pressed="true"] .church-person-marker::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 1px solid var(--church-accent); }
+  #dgroup-radial-preview .church-person[aria-pressed="true"] .church-person-marker::before { background: var(--church-accent); border-color: var(--church-accent); }
+  #dgroup-radial-preview .church-person-name { font-size: 13px; font-weight: 600; }
+  #dgroup-radial-preview .church-person-meta { color: var(--church-muted); font-size: 11px; }
+  #dgroup-radial-preview .church-group {
+    font: inherit; color: var(--church-fg); background: var(--church-surface);
+    width: 138px; min-height: 66px; padding: 9px 12px; border: 1px solid var(--church-border);
+    border-radius: 8px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; text-align: left;
+  }
+  #dgroup-radial-preview .church-group.is-highlighted { background: var(--church-highlight); border-color: var(--church-accent); }
+  #dgroup-radial-preview .church-group.is-dimmed { opacity: 0.65; }
+  #dgroup-radial-preview .church-group-name { font-size: 13px; font-weight: 600; display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; }
+  #dgroup-radial-preview .church-group-meta { color: var(--church-muted); font-size: 11px; white-space: nowrap; }
+  #dgroup-radial-preview .church-chevron { color: var(--church-muted); font-size: 13px; font-weight: 400; }
+  #dgroup-radial-preview .church-member { min-width: 30px; min-height: 32px; display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--church-fg); font-size: 11px; }
+  #dgroup-radial-preview .church-member-marker { width: 8px; height: 8px; border: 1.2px solid var(--church-muted); border-radius: 50%; background: var(--church-bg); }
+  #dgroup-radial-preview .church-member.is-dimmed { opacity: 0.45; }
+  #dgroup-radial-preview .church-paired-markers { display: flex; gap: 0; }
+  #dgroup-radial-preview .church-paired-markers .church-member-marker + .church-member-marker { margin-left: -2px; }
+  #dgroup-radial-preview .church-merged { display: flex; justify-content: center; height: 24px; align-items: center; }
+  #dgroup-radial-preview .church-merged i { width: 13px; height: 13px; border-radius: 50%; background: var(--church-fg); border: 1px solid var(--church-fg); }
+  #dgroup-radial-preview .church-merged i + i { margin-left: -4px; }
+  #dgroup-radial-preview .church-footer { min-height: 76px; box-sizing: border-box; border-top: 1px solid var(--church-border); padding: 13px 22px 14px; display: flex; flex-direction: column; gap: 9px; }
+  #dgroup-radial-preview .church-selection { font-size: 12px; margin: 0; min-height: 18px; }
+  #dgroup-radial-preview .church-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; color: var(--church-muted); font-size: 11px; }
+  #dgroup-radial-preview .church-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  #dgroup-radial-preview .church-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--church-fg); }
+  #dgroup-radial-preview .church-legend i.church-group-key { width: 12px; height: 8px; border-radius: 2px; background: var(--church-surface); border: 1px solid var(--church-muted); }
+  #dgroup-radial-preview .church-example { margin-left: auto; }
+  #dgroup-radial-preview .church-group:focus-visible, #dgroup-radial-preview .church-person:focus-visible { outline: 2px solid var(--church-accent); outline-offset: 5px; }
+  @container (max-width: 519px) {
+    #dgroup-radial-preview .church-header { padding: 16px 15px 0; gap: 8px; }
+    #dgroup-radial-preview .church-header h3 { font-size: 16px; }
+    #dgroup-radial-preview .church-map { height: 605px; }
+    #dgroup-radial-preview .church-group { width: 108px; min-height: 62px; padding: 8px; }
+    #dgroup-radial-preview .church-group-name { font-size: 12px; }
+    #dgroup-radial-preview .church-person { width: 100px; }
+    #dgroup-radial-preview .church-member-name { display: none; }
+    #dgroup-radial-preview .church-footer { min-height: 100px; padding: 12px 15px; }
+    #dgroup-radial-preview .church-example { margin-left: 0; }
+    #dgroup-radial-preview .church-legend { gap: 13px; }
+  }
+</style>
+<div id="dgroup-radial-preview" class="viz-carousel viz-dotted-background" aria-label="DGroup radial view comparison">
+  <section data-variant="Proposed radial" aria-label="Proposed radial network">
+    <div class="church-network" id="church-proposed-network" aria-label="Separate groups in a radial network">
+      <header class="church-header">
+        <div><div class="church-eyebrow">CCF Eastwood · DGroups</div><h3>Network of fellowship</h3></div>
+        <span class="church-mode">Radial</span>
+      </header>
+      <div class="church-map" id="church-proposed-map" role="group" aria-label="John leads Weeknight and co-leads Couples with Jane. Jane also leads Women's. Select a leader to highlight their groups, or select a group to expand or collapse members.">
+        <svg aria-hidden="true"><g class="church-edges"></g></svg>
+        <button type="button" class="church-node church-person cursor-interaction" data-person="john" aria-pressed="true" aria-label="John, leads 2 DGroups"><span class="church-person-marker" aria-hidden="true"></span><span class="church-person-name">John</span><span class="church-person-meta">Leads 2 DGroups</span></button>
+        <button type="button" class="church-node church-person cursor-interaction" data-person="jane" aria-pressed="false" aria-label="Jane, leads 2 DGroups"><span class="church-person-marker" aria-hidden="true"></span><span class="church-person-name">Jane</span><span class="church-person-meta">Leads 2 DGroups</span></button>
+        <button type="button" class="church-node church-group cursor-interaction" data-group="weeknight" aria-expanded="true" aria-controls="church-weeknight-members" aria-label="Weeknight, Regular DGroup, 3 members. Collapse members"><span class="church-group-name">Weeknight <span class="church-chevron" aria-hidden="true">−</span></span><span class="church-group-meta">Regular · 3 members</span></button>
+        <button type="button" class="church-node church-group cursor-interaction" data-group="couples" aria-expanded="true" aria-controls="church-couples-members" aria-label="Couples, Couples DGroup, 4 members. Collapse members"><span class="church-group-name">Couples <span class="church-chevron" aria-hidden="true">−</span></span><span class="church-group-meta">Couples · 4 members</span></button>
+        <button type="button" class="church-node church-group cursor-interaction" data-group="womens" aria-expanded="true" aria-controls="church-womens-members" aria-label="Women's, Regular DGroup, 3 members. Collapse members"><span class="church-group-name">Women's <span class="church-chevron" aria-hidden="true">−</span></span><span class="church-group-meta">Regular · 3 members</span></button>
+        <div id="church-weeknight-members" role="group" aria-label="Weeknight members"></div>
+        <div id="church-couples-members" role="group" aria-label="Couples members"></div>
+        <div id="church-womens-members" role="group" aria-label="Women's group members"></div>
+      </div>
+      <footer class="church-footer">
+        <p class="church-selection" id="church-proposed-selection" aria-live="polite">John leads Weeknight and co-leads Couples with Jane.</p>
+        <div class="church-legend"><span><i aria-hidden="true"></i>Person</span><span><i class="church-group-key" aria-hidden="true"></i>DGroup</span><span class="church-example">Illustrative people</span></div>
+      </footer>
+    </div>
+  </section>
+  <section data-variant="Current radial" aria-label="Current radial network, simplified example" hidden>
+    <div class="church-network">
+      <header class="church-header">
+        <div><div class="church-eyebrow">CCF Eastwood · DGroups</div><h3>Network of fellowship</h3></div>
+        <span class="church-mode">Radial</span>
+      </header>
+      <div class="church-map" id="church-current-map" role="img" aria-label="The current view merges John and Jane into one node. Eight surrounding nodes represent ten people across three groups, with no visible separation by group."><svg aria-hidden="true"><g class="church-edges"></g></svg></div>
+      <footer class="church-footer"><p class="church-selection">John &amp; Jane share one node; the three DGroups blend together.</p><div class="church-legend"><span><i aria-hidden="true"></i>Leader</span><span>Paired dots: spouses</span><span class="church-example">Same illustrative people</span></div></footer>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('dgroup-radial-preview');
+  const proposed = root.querySelector('#church-proposed-map');
+  const current = root.querySelector('#church-current-map');
+  const selection = root.querySelector('#church-proposed-selection');
+  const preferences = { memberLabels: true };
+  const groups = {
+    weeknight: { name: 'Weeknight', type: 'Regular', leaders: ['john'], members: ['Alex', 'Ben', 'Chris'] },
+    couples: { name: 'Couples', type: 'Couples', leaders: ['john', 'jane'], members: ['Nico', 'Mia', 'Paolo', 'Bea'] },
+    womens: { name: "Women's", type: 'Regular', leaders: ['jane'], members: ['Ella', 'Faye', 'Grace'] }
+  };
+  const state = { selected: 'john', expanded: { weeknight: true, couples: true, womens: true } };
+  const normalizeSaved = (snapshot) => {
+    const saved = snapshot?.privateContent;
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.selected === 'john' || saved.selected === 'jane') state.selected = saved.selected;
+    for (const id of Object.keys(groups)) if (typeof saved.expanded?.[id] === 'boolean') state.expanded[id] = saved.expanded[id];
+    if (typeof saved.memberLabels === 'boolean') preferences.memberLabels = saved.memberLabels;
+  };
+  normalizeSaved(window.openai?.widgetState);
+  const save = () => {
+    if (!window.openai?.setWidgetState) return;
+    window.openai.setWidgetState({
+      modelContent: { focusedLeader: state.selected === 'john' ? 'John' : 'Jane', expandedDGroups: Object.keys(groups).filter(id => state.expanded[id]) },
+      privateContent: { selected: state.selected, expanded: { ...state.expanded }, memberLabels: preferences.memberLabels }
+    }).catch(() => {});
+  };
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs) => { const item = document.createElementNS(ns, tag); for (const [key, value] of Object.entries(attrs)) item.setAttribute(key, String(value)); return item; };
+  const place = (node, point, person = false) => { node.style.left = `${point.x}px`; node.style.top = `${point.y + (person ? 23 : 0)}px`; };
+  function edge(layer, from, to, highlighted, kind = 'membership') {
+    const mid = { x: from.x * 0.48 + to.x * 0.52, y: from.y * 0.52 + to.y * 0.48 };
+    const curve = kind === 'membership' ? 8 : 0;
+    const path = el('path', { d: `M ${from.x} ${from.y} Q ${mid.x + curve} ${mid.y - curve} ${to.x} ${to.y}`, 'data-edge-kind': kind, class: highlighted ? 'is-highlighted' : 'is-dimmed' });
+    layer.append(path);
+  }
+  function label(layer, text, x, y, highlighted) {
+    const node = el('text', { x, y, class: `church-edge-label${highlighted ? ' is-highlighted' : ''}` }); node.textContent = text; layer.append(node);
+  }
+  function memberNode(name, point, dim, compact, couple = false) {
+    const node = document.createElement('div');
+    node.className = `church-node church-member${dim ? ' is-dimmed' : ''}`;
+    node.setAttribute('aria-label', name);
+    node.dataset.tooltip = name;
+    const markers = document.createElement('span');
+    markers.className = 'church-paired-markers'; markers.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < (couple ? 2 : 1); i++) { const dot = document.createElement('i'); dot.className = 'church-member-marker'; markers.append(dot); }
+    const nameNode = document.createElement('span'); nameNode.className = 'church-member-name'; nameNode.textContent = name;
+    nameNode.hidden = compact || !preferences.memberLabels;
+    node.append(markers, nameNode); place(node, { x: point.x, y: point.y + 12 }); return node;
+  }
+  function geometry(width) {
+    const small = width < 520;
+    const p = (x, y) => ({ x: width * x, y });
+    return small ? {
+      small, john: p(.35, 255), jane: p(.72, 350), weeknight: p(.29, 125), couples: p(.77, 230), womens: p(.48, 475),
+      members: { weeknight: [p(.08, 53), p(.33, 35), p(.62, 68)], couples: [p(.81, 115), p(.94, 165), p(.94, 270), p(.94, 315)], womens: [p(.12, 535), p(.48, 575), p(.87, 535)] }
+    } : {
+      small, john: p(.44, 260), jane: p(.62, 340), weeknight: p(.25, 140), couples: p(.73, 155), womens: p(.62, 460),
+      members: { weeknight: [p(.08, 88), p(.23, 38), p(.055, 205)], couples: [p(.83, 43), p(.94, 91), p(.94, 238), p(.87, 300)], womens: [p(.41, 510), p(.76, 515), p(.91, 445)] }
+    };
+  }
+  function renderProposed() {
+    const width = proposed.clientWidth || root.clientWidth || 736;
+    const pos = geometry(width);
+    const layer = proposed.querySelector('.church-edges'); layer.replaceChildren();
+    const chosenGroups = new Set(Object.keys(groups).filter(id => groups[id].leaders.includes(state.selected)));
+    for (const person of ['john', 'jane']) {
+      const button = proposed.querySelector(`[data-person="${person}"]`);
+      place(button, pos[person], true); button.setAttribute('aria-pressed', String(state.selected === person));
+    }
+    for (const [id, group] of Object.entries(groups)) {
+      const highlighted = chosenGroups.has(id);
+      const button = proposed.querySelector(`[data-group="${id}"]`);
+      const memberContainer = proposed.querySelector(`#church-${id}-members`);
+      place(button, pos[id]);
+      button.classList.toggle('is-highlighted', highlighted); button.classList.toggle('is-dimmed', !highlighted);
+      button.setAttribute('aria-expanded', String(state.expanded[id]));
+      button.setAttribute('aria-label', `${group.name}, ${group.type} DGroup, ${group.members.length} members. ${state.expanded[id] ? 'Collapse' : 'Expand'} members`);
+      button.querySelector('.church-chevron').textContent = state.expanded[id] ? '−' : '+';
+      memberContainer.hidden = !state.expanded[id]; memberContainer.replaceChildren();
+      for (const leader of group.leaders) {
+        const from = { ...pos[leader] };
+        let to = { ...pos[id] };
+        if (id === 'weeknight') { to.x += pos.small ? 36 : 49; to.y += 28; }
+        if (id === 'couples' && leader === 'john') to.x -= pos.small ? 53 : 69;
+        if (id === 'couples' && leader === 'jane') to.y += 33;
+        if (id === 'womens') { from.y += 58; to.y -= 33; }
+        edge(layer, from, to, leader === state.selected, 'leadership');
+      }
+      if (state.expanded[id]) group.members.forEach((name, index) => {
+        let from = { ...pos[id] };
+        const to = pos.members[id][index];
+        const dx = to.x - from.x, dy = to.y - from.y;
+        const scale = Math.min((pos.small ? 54 : 69) / (Math.abs(dx) || 1), 33 / (Math.abs(dy) || 1));
+        from.x += dx * scale; from.y += dy * scale;
+        edge(layer, from, to, highlighted);
+        memberContainer.append(memberNode(name, to, !highlighted, pos.small));
+      });
+    }
+    label(layer, 'Leads', width * (pos.small ? .30 : .353), pos.small ? 205 : 212, state.selected === 'john');
+    label(layer, 'Co-leads', width * (pos.small ? .47 : .553), pos.small ? 228 : 207, state.selected === 'john');
+    label(layer, 'Co-leads', width * (pos.small ? .78 : .705), pos.small ? 307 : 270, state.selected === 'jane');
+    label(layer, 'Leads', width * (pos.small ? .58 : .66), pos.small ? 429 : 417, state.selected === 'jane');
+    selection.textContent = state.selected === 'john' ? 'John leads Weeknight and co-leads Couples with Jane.' : "Jane co-leads Couples with John and leads Women's.";
+  }
+  function renderCurrent() {
+    const width = current.clientWidth || proposed.clientWidth || root.clientWidth || 736;
+    const small = width < 520;
+    const height = small ? 605 : 560;
+    const centre = { x: width * .5, y: height * .48 };
+    current.querySelectorAll('.church-node').forEach(node => node.remove());
+    const layer = current.querySelector('.church-edges'); layer.replaceChildren();
+    const merged = document.createElement('div'); merged.className = 'church-node church-person';
+    merged.innerHTML = '<span class="church-merged" aria-hidden="true"><i></i><i></i></span><span class="church-person-name">John &amp; Jane</span>';
+    place(merged, centre, true); current.append(merged);
+    const nodes = ['Alex', 'Ben', 'Chris', 'Nico & Mia', 'Paolo & Bea', 'Ella', 'Faye', 'Grace'];
+    nodes.forEach((name, index) => {
+      const angle = index * Math.PI / 4 - Math.PI / 2;
+      const point = { x: centre.x + Math.cos(angle) * width * .34, y: centre.y + Math.sin(angle) * (small ? 220 : 200) };
+      edge(layer, centre, point, false);
+      layer.lastElementChild.classList.remove('is-dimmed');
+      current.append(memberNode(name, point, false, small, name.includes('&')));
+    });
+  }
+  function render() { renderProposed(); renderCurrent(); }
+  proposed.querySelectorAll('[data-person]').forEach(button => button.addEventListener('click', () => { state.selected = button.dataset.person; render(); save(); }));
+  proposed.querySelectorAll('[data-group]').forEach(button => button.addEventListener('click', () => {
+    const id = button.dataset.group; state.expanded[id] = !state.expanded[id]; render(); save();
+    selection.textContent += ` ${groups[id].name} members ${state.expanded[id] ? 'expanded' : 'collapsed'}.`;
+  }));
+  window.addEventListener('openai:set_globals', event => {
+    if (event.detail?.globals?.widgetState) { normalizeSaved(event.detail.globals.widgetState); render(); }
+  });
+  render();
+  new ResizeObserver(render).observe(root);
+  if (globalThis.Tweak) {
+    const tweak = new Tweak({ container: root.querySelector('#church-proposed-network'), onChange: () => { render(); save(); } });
+    tweak.addToggle(preferences, 'memberLabels', { label: 'Member names', reference: 'network.memberLabels' });
+  }
+})();
+</script>

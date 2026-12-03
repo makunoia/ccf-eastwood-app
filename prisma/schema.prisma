@@ -1497,6 +1497,8 @@ model ConfirmationSubmission {
 }
 
 // ─── Site Settings ────────────────────────────────────────────────────────────
+// Legacy Join page storage, retained for migration compatibility only.
+// Join a DGroup branding is managed through FormConfig in the Forms hub.
 
 model SiteSettings {
   id                          String   @id @default("singleton")

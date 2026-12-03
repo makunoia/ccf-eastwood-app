@@ -1,6 +1,6 @@
 import { dGroupLeaders } from "./leadership"
 
-/** Client-safe person graph. Membership and group accountability remain distinct. */
+/** Client-safe network. Unmarked group junctions keep each roster on its own branch. */
 export type NetworkPerson = {
   id: string
   firstName: string
@@ -25,6 +25,7 @@ export type NetworkNode = {
   people: NetworkPerson[]
   leads: NetworkGroup[]
   belongsTo: NetworkGroup[]
+  group?: NetworkGroup
   satellite?: string
 }
 export type NetworkEdge = {
@@ -32,7 +33,7 @@ export type NetworkEdge = {
   source: string
   target: string
   groupId: string
-  kind: "membership" | "accountability"
+  kind: "leadership" | "membership" | "accountability"
 }
 export type NetworkGraph = ReturnType<typeof buildNetworkGraph>
 export type NetworkLayout = "radial" | "topdown" | "horizontal"
@@ -45,6 +46,12 @@ export function connectedNetworkGroups(groups: NetworkGroup[]): NetworkGroup[] {
   const ids = new Set(groups.map((group) => group.id))
   const connected = new Set<string>()
   const memberships = new Map<string, string[]>()
+  const leadership = new Map<string, string[]>()
+  for (const group of groups) for (const leader of dGroupLeaders(group)) {
+    const list = leadership.get(leader.id) ?? []
+    list.push(group.id)
+    leadership.set(leader.id, list)
+  }
   for (const group of groups) for (const member of group.members) {
     const list = memberships.get(member.id) ?? []
     list.push(group.id)
@@ -56,6 +63,10 @@ export function connectedNetworkGroups(groups: NetworkGroup[]): NetworkGroup[] {
       connected.add(group.parentGroupId)
     }
     if (group.parentSatellite) connected.add(group.id)
+    for (const sibling of dGroupLeaders(group).flatMap((leader) => leadership.get(leader.id) ?? [])) if (sibling !== group.id) {
+      connected.add(group.id)
+      connected.add(sibling)
+    }
     for (const parent of dGroupLeaders(group).flatMap((leader) => memberships.get(leader.id) ?? [])) if (parent !== group.id) {
       connected.add(group.id)
       connected.add(parent)
@@ -68,11 +79,12 @@ export function connectedNetworkGroups(groups: NetworkGroup[]): NetworkGroup[] {
 export function withoutIsolatedNetworkNodes(graph: NetworkGraph): NetworkGraph {
   const connected = new Set(graph.edges.flatMap((edge) => [edge.source, edge.target]))
   const nodes = graph.nodes.filter((node) => connected.has(node.id))
-  const groupIds = new Set(nodes.flatMap((node) => [...node.leads, ...node.belongsTo].map((group) => group.id)))
+  const groupIds = new Set(nodes.flatMap((node) => node.group ? [node.group.id] : [...node.leads, ...node.belongsTo].map((group) => group.id)))
   return {
     ...graph,
     nodes,
     personNodes: new Map([...graph.personNodes].filter(([, nodeId]) => connected.has(nodeId))),
+    groupNodes: new Map([...graph.groupNodes].filter(([, nodeId]) => connected.has(nodeId))),
     groups: new Map([...graph.groups].filter(([groupId]) => groupIds.has(groupId))),
   }
 }
@@ -80,17 +92,26 @@ export function withoutIsolatedNetworkNodes(graph: NetworkGraph): NetworkGraph {
 export function buildNetworkGraph(groups: NetworkGroup[]) {
   const people = new Map<string, NetworkPerson>()
   const partners = new Map<string, string>()
+  const leaderIds = new Set(groups.flatMap((group) => dGroupLeaders(group).map((leader) => leader.id)))
+  const memberships = new Map<string, Set<string>>()
+  for (const group of groups) for (const person of group.members) {
+    const ids = memberships.get(person.id) ?? new Set<string>()
+    ids.add(group.id)
+    memberships.set(person.id, ids)
+  }
   for (const group of groups) {
     const leaders = dGroupLeaders(group)
     for (const leader of leaders) if (!people.has(leader.id)) people.set(leader.id, leader)
     for (const person of group.members) people.set(person.id, person)
     if (group.groupType !== "Couples") continue
     const present = new Set([...leaders.map((leader) => leader.id), ...group.members.map((person) => person.id)])
-    const pairedLeaders: NetworkPerson[] = leaders.length === 2
-      ? leaders.map((leader, index) => ({ ...leader, spouseId: leaders[1 - index].id }))
-      : leaders
-    for (const person of [...pairedLeaders, ...group.members]) {
+    for (const person of group.members) {
       if (person.spouseId && person.spouseId !== person.id && present.has(person.spouseId)
+        // Leaders keep their own identities, and pairing must never imply a
+        // spouse belongs to the other person's Regular group.
+        && !leaderIds.has(person.id) && !leaderIds.has(person.spouseId)
+        && memberships.get(person.id)?.size === memberships.get(person.spouseId)?.size
+        && [...memberships.get(person.id)!].every((id) => memberships.get(person.spouseId!)?.has(id))
         && (!partners.has(person.id) || partners.get(person.id) === person.spouseId)
         && (!partners.has(person.spouseId) || partners.get(person.spouseId) === person.id)) {
         partners.set(person.id, person.spouseId)
@@ -112,6 +133,11 @@ export function buildNetworkGraph(groups: NetworkGroup[]) {
   const edges: NetworkEdge[] = []
   const edgeKeys = new Set<string>()
   const groupsById = new Map(groups.map((group) => [group.id, group]))
+  const groupNodes = new Map(groups.map((group) => [group.id, `group:${group.id}`]))
+  for (const group of groups) {
+    const id = groupNodes.get(group.id)!
+    nodes.set(id, { id, name: group.name, people: [], leads: [], belongsTo: [], group })
+  }
   function addEdge(source: string, target: string, groupId: string, kind: NetworkEdge["kind"]) {
     if (source === target) return
     const id = JSON.stringify([source, target, groupId, kind])
@@ -120,26 +146,30 @@ export function buildNetworkGraph(groups: NetworkGroup[]) {
     edges.push({ id, source, target, groupId, kind })
   }
   for (const group of groups) {
-    const leaderId = personNodes.get(group.leader.id)!
-    const leader = nodes.get(leaderId)!
-    leader.leads.push(group)
+    const groupId = groupNodes.get(group.id)!
+    const leaders = dGroupLeaders(group)
+    for (const leader of leaders) {
+      const leaderId = personNodes.get(leader.id)!
+      nodes.get(leaderId)!.leads.push(group)
+      addEdge(leaderId, groupId, group.id, "leadership")
+    }
     for (const member of group.members) {
       const memberId = personNodes.get(member.id)!
       const node = nodes.get(memberId)!
       if (!node.belongsTo.some((item) => item.id === group.id)) node.belongsTo.push(group)
-      addEdge(leaderId, memberId, group.id, "membership")
+      // Leadership and belonging are retained separately without a two-edge
+      // loop at every leader who is on their own group's roster.
+      if (!leaders.some((leader) => leader.id === member.id)) addEdge(groupId, memberId, group.id, "membership")
     }
     const parent = group.parentGroupId ? groupsById.get(group.parentGroupId) : null
-    if (parent && !parent.members.some((member) => personNodes.get(member.id) === leaderId)) {
-      addEdge(personNodes.get(parent.leader.id)!, leaderId, group.id, "accountability")
-    }
+    if (parent) addEdge(groupNodes.get(parent.id)!, groupId, group.id, "accountability")
     if (group.parentSatellite) {
       const id = `satellite:${group.parentSatellite}`
       if (!nodes.has(id)) nodes.set(id, { id, name: group.parentSatellite, satellite: group.parentSatellite, people: [], leads: [], belongsTo: [] })
-      addEdge(id, leaderId, group.id, "accountability")
+      addEdge(id, groupId, group.id, "accountability")
     }
   }
-  return { nodes: [...nodes.values()], edges, personNodes, groups: groupsById }
+  return { nodes: [...nodes.values()], edges, personNodes, groupNodes, groups: groupsById }
 }
 
 /** A spanning forest places each person once; every real edge is still drawn. */
@@ -147,11 +177,26 @@ export function layoutNetwork(graph: NetworkGraph, mode: NetworkLayout): Positio
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]))
   const candidates = new Map<string, string[]>()
   const hasParent = new Set<string>()
+  function candidate(source: string, target: string) {
+    if (source === target) return
+    const children = candidates.get(source) ?? []
+    if (!children.includes(target)) children.push(target)
+    candidates.set(source, children)
+    hasParent.add(target)
+  }
+  // Use one leader to place a shared group, drawing both real leadership edges.
+  // An otherwise unanchored co-leader stays near their shared branch rather
+  // than being packed into a separate disconnected tree.
   for (const edge of graph.edges) {
-    const children = candidates.get(edge.source) ?? []
-    if (!children.includes(edge.target)) children.push(edge.target)
-    candidates.set(edge.source, children)
-    hasParent.add(edge.target)
+    if (edge.kind === "membership") candidate(edge.source, edge.target)
+    if (edge.kind === "leadership" && nodes.get(edge.target)?.group?.leader.id === nodes.get(edge.source)?.people[0]?.id) candidate(edge.source, edge.target)
+  }
+  for (const edge of graph.edges) if (edge.kind === "leadership" && !hasParent.has(edge.source)
+    && nodes.get(edge.target)?.group?.leader.id !== nodes.get(edge.source)?.people[0]?.id) candidate(edge.target, edge.source)
+  for (const edge of graph.edges) if (edge.kind === "accountability") {
+    const group = nodes.get(edge.target)?.group
+    const leaderId = group ? graph.personNodes.get(group.leader.id) : null
+    if (leaderId && !hasParent.has(leaderId)) candidate(edge.source, leaderId)
   }
   const children = new Map<string, string[]>()
   const parent = new Map<string, string>()
@@ -246,8 +291,11 @@ export function layoutNetwork(graph: NetworkGraph, mode: NetworkLayout): Positio
   return graph.nodes.map((node) => ({ ...nodes.get(node.id)!, ...points.get(node.id)!, depth: depths.get(node.id)!, parentId: parent.get(node.id) ?? null }))
 }
 
-export function networkEdgePath(a: Point, b: Point, mode: NetworkLayout) {
-  if (mode === "radial") return `M${a.x},${a.y}L${b.x},${b.y}`
+export function networkEdgePath(a: Point, b: Point, mode: NetworkLayout, kind: NetworkEdge["kind"] = "membership") {
+  if (mode === "radial") {
+    if (kind === "leadership") return `M${a.x},${a.y}Q${(a.x + b.x) / 2 + (b.y - a.y) * 0.12},${(a.y + b.y) / 2 - (b.x - a.x) * 0.12} ${b.x},${b.y}`
+    return `M${a.x},${a.y}L${b.x},${b.y}`
+  }
   if (mode === "topdown") { const mid = (a.y + b.y) / 2; return `M${a.x},${a.y}C${a.x},${mid} ${b.x},${mid} ${b.x},${b.y}` }
   const mid = (a.x + b.x) / 2
   return `M${a.x},${a.y}C${mid},${a.y} ${mid},${b.y} ${b.x},${b.y}`
