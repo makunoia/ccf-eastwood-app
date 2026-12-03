@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import type { Locator } from "@playwright/test"
 import { Client } from "pg"
 import { test as adminTest, expect } from "./fixtures/admin-session"
 
@@ -50,7 +51,7 @@ const test = adminTest.extend<{ coupleCase: CoupleCase }>({
 })
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
-  test(`separates a leader's Regular and Couples branches at ${viewport.width}px`, async ({ adminPage: page, coupleCase: data }, testInfo) => {
+  test(`shows the simple graph and highlights only fellow DGroup members at ${viewport.width}px`, async ({ adminPage: page, coupleCase: data }, testInfo) => {
     await page.setViewportSize(viewport)
     const regularId = randomUUID()
     const regularName = `Weeknight DGroup ${data.groupId.slice(0, 4)}`
@@ -79,37 +80,46 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
         VALUES ($1, $2, 'Example', NOW(), $3, '{}', NOW(), NOW())`, [childMembers[index], name, childGroupId])
       await page.goto("/small-groups?tab=network")
       await expect(page.getByRole("button", { name: "Radial", exact: true })).toHaveAttribute("aria-pressed", "true")
-      const regular = page.getByRole("button", { name: `View ${regularName}, Regular DGroup`, exact: true })
-      const couples = page.getByRole("button", { name: `View ${data.groupName}, Couples DGroup`, exact: true })
-      await expect(regular).toBeAttached()
-      await expect(couples).toBeAttached()
+      const canvas = page.getByRole("group", { name: "Interactive DGroup network", exact: true })
+      await expect(canvas.locator("[data-network-group], [data-sector-center], [data-node-kind='group'], rect")).toHaveCount(0)
+      await expect(canvas.locator("path")).toHaveCount(7)
+      await expect(canvas.locator("[data-network-node]")).toHaveCount(8)
       await expect(page.locator(`path[data-group-id="${regularId}"][data-edge-kind="membership"]`)).toHaveCount(3)
       await expect(page.locator(`path[data-group-id="${data.groupId}"][data-edge-kind="membership"]`)).toHaveCount(2)
       const husband = page.getByRole("button", { name: new RegExp(`^View .*${data.husbandName}.*DGroup leader$`) })
-      await husband.focus()
       await expect(husband).toHaveAttribute("data-node-kind", "couple")
       await expect(husband).toHaveAttribute("aria-label", new RegExp(data.wifeName))
-      await expect(husband).toContainText("Leads 2 DGroups")
-      const regularCaption = page.locator(`g[data-network-group="${regularId}"] > text`)
-      const coupleCaption = page.locator(`g[data-network-group="${data.groupId}"] > text`)
-      await expect(regularCaption).toHaveAttribute("data-label-visible", "true")
-      await expect(coupleCaption).toHaveAttribute("data-label-visible", "true")
-      const next = page.getByRole("button", { name: "View Next layer DGroup, Regular DGroup", exact: true })
-      expect(Number(await next.getAttribute("data-sector-depth"))).toBe(Number(await couples.getAttribute("data-sector-depth")) + 1)
-      expect(await page.locator('g[role="button"][data-network-group]').evaluateAll((nodes) => new Set(nodes.map((node) => node.getAttribute("data-sector-center"))).size)).toBe(1)
-      await expect(page.getByRole("button", { name: /^View (Nico Example & Mia Example|Mia Example & Nico Example), DGroup leader$/ })).toBeAttached()
-      // The caption's unpainted gaps hit the same shaded sector underneath.
-      // Exercise real pointer movement and clicks on that area, not SVG glyphs.
-      const captionBox = await coupleCaption.boundingBox()
-      if (!captionBox) throw new Error("DGroup caption was not rendered")
-      await page.mouse.move(captionBox.x + captionBox.width / 2, captionBox.y + captionBox.height / 2)
-      await expect(couples).toHaveAttribute("data-sector-highlighted", "true")
-      await expect(regular).toHaveAttribute("data-sector-highlighted", "false")
-      await page.screenshot({ path: testInfo.outputPath(`separate-branches-${viewport.width}.png`) })
-      await page.mouse.click(captionBox.x + captionBox.width / 2, captionBox.y + captionBox.height / 2)
-      await expect(page.getByRole("complementary", { name: "DGroup details" })).toBeVisible()
-      await expect(couples).toHaveAttribute("aria-pressed", "true")
-      await page.getByRole("button", { name: "Close details", exact: true }).click()
+      const nico = page.getByRole("button", { name: /^View (Nico Example & Mia Example|Mia Example & Nico Example), DGroup leader$/ })
+      const hoverNode = async (node: Locator) => {
+        const box = await node.locator('circle[fill="transparent"]').boundingBox()
+        if (!box) throw new Error("Person node was not rendered")
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      }
+      await hoverNode(page.getByRole("button", { name: "View Alex Example", exact: true }))
+      await expect(page.locator('path[data-edge-highlighted="true"]')).toHaveCount(3)
+      await expect(page.locator(`path[data-group-id="${regularId}"][data-edge-highlighted="true"]`)).toHaveCount(3)
+      await expect(page.getByRole("button", { name: "View Ben Example", exact: true })).toHaveAttribute("data-node-highlighted", "true")
+      await expect(nico).toHaveAttribute("data-node-highlighted", "false")
+      await hoverNode(nico)
+      await expect(page.locator(`path[data-group-id="${data.groupId}"][data-edge-highlighted="true"]`)).toHaveCount(2)
+      await expect(page.locator(`path[data-group-id="${regularId}"][data-edge-highlighted="true"]`)).toHaveCount(0)
+      await expect(page.locator(`path[data-group-id="${childGroupId}"][data-edge-highlighted="true"]`)).toHaveCount(0)
+      await expect(page.getByRole("button", { name: "View Jordan Example", exact: true })).toHaveAttribute("data-node-highlighted", "false")
+      await page.screenshot({ path: testInfo.outputPath(`simple-network-${viewport.width}.png`) })
+      await hoverNode(husband)
+      await expect(page.locator('path[data-edge-highlighted="true"]')).toHaveCount(0)
+      await hoverNode(nico)
+      // Stable leader labels must not force text layout reads on every hover.
+      await page.evaluate(() => {
+        Reflect.set(window, "networkLabelReads", 0)
+        const original = SVGTextElement.prototype.getComputedTextLength
+        SVGTextElement.prototype.getComputedTextLength = function (this: SVGTextElement) {
+          Reflect.set(window, "networkLabelReads", Number(Reflect.get(window, "networkLabelReads")) + 1)
+          return original.call(this)
+        }
+      })
+      for (let count = 0; count < 3; count++) { await hoverNode(husband); await hoverNode(nico) }
+      expect(await page.evaluate(() => Reflect.get(window, "networkLabelReads"))).toBe(0)
       await husband.focus()
       await husband.press("Enter")
       const panel = page.getByRole("complementary", { name: "Person details" })
@@ -174,11 +184,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.goto("/small-groups?tab=network")
     const wife = page.getByRole("button", { name: new RegExp(`^View .*${data.wifeName}.*DGroup leader$`) })
     await expect(wife).toHaveAttribute("data-node-kind", "couple")
-    const branch = page.getByRole("button", { name: `View ${data.groupName}, Couples DGroup`, exact: true })
-    await expect(branch.locator("rect")).toHaveCount(0)
-    const caption = page.locator(`g[data-network-group="${data.groupId}"] [data-label-secondary]`)
-    if (viewport.width >= 800) await expect(caption).toContainText(`${data.husbandName} & ${data.wifeName}`)
-    else await expect(caption).toHaveText("Couples")
+    await expect(page.locator("[data-network-group], [data-sector-center], [data-node-kind='group']")).toHaveCount(0)
     await wife.focus()
     await wife.press("Enter")
     const details = page.getByRole("complementary", { name: "Person details" })

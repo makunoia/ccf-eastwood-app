@@ -7,12 +7,6 @@
   --network-muted: oklch(0.68 0.016 255);
   --network-line: oklch(0.39 0.019 255);
   --network-accent: oklch(0.78 0.1 245);
-  --network-sector-0: oklch(0.76 0.1 245);
-  --network-sector-1: oklch(0.79 0.11 300);
-  --network-sector-2: oklch(0.77 0.09 180);
-  --network-sector-3: oklch(0.81 0.1 80);
-  --network-sector-4: oklch(0.77 0.1 25);
-  --network-sector-5: oklch(0.78 0.08 210);
   @apply relative isolate h-[calc(100dvh-238px)] min-h-[560px] overflow-hidden rounded-md bg-[var(--network-bg)] text-[var(--network-fg)] max-[800px]:min-h-[660px];
 }
 .fullscreen { @apply fixed inset-0 z-[60] h-dvh rounded-none; }
@@ -45,11 +39,6 @@
 .node:focus-visible .focusRing { @apply opacity-100; }
 .focusRing { @apply opacity-0; }
 .label { @apply pointer-events-none fill-[var(--network-fg)] text-[11px] [paint-order:stroke] stroke-[var(--network-bg)] stroke-[4px] [stroke-linejoin:round]; }
-.branchMeta { @apply fill-[var(--network-muted)] font-normal; }
-.sector { @apply cursor-pointer outline-none; }
-.sector > path { fill: var(--sector-color); fill-opacity: 0.13; stroke: var(--sector-color); stroke-opacity: 0.42; stroke-width: 1; }
-.sector[data-sector-highlighted="true"] > path, .sector[data-sector-selected="true"] > path, .sector:focus-visible > path { fill-opacity: 0.32; stroke-opacity: 1; stroke-width: 1.5; }
-.sectorCaption .label { pointer-events: bounding-box; @apply cursor-pointer font-medium; }
 .controls { @apply absolute right-6 bottom-6 flex items-center gap-1.5 max-[800px]:right-4 max-[800px]:bottom-4; }
 .controls > span { @apply mr-2 font-mono text-[10px] text-[var(--network-muted)] max-[800px]:hidden; }
 .legend { @apply pointer-events-none absolute bottom-6 left-7 flex items-center gap-[18px] text-[11px] text-[var(--network-muted)] max-[800px]:top-[208px] max-[800px]:bottom-auto max-[800px]:left-5 max-[800px]:gap-2.5 max-[800px]:text-[10px]; }
