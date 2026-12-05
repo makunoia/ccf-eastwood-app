@@ -35,6 +35,7 @@ function person(overrides: Partial<ClusterCheckinPerson> = {}): ClusterCheckinPe
         checkedIn: false,
       },
     ],
+    checkedInAt: null,
     checkedInAtFormatted: null,
     ...overrides,
   }

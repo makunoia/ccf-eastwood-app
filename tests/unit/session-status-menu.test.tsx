@@ -64,6 +64,7 @@ function makeRow(overrides: Partial<AttendeeRow> = {}): AttendeeRow {
     kind: "registrant",
     subjectId: "reg-1",
     name: "Gio Guest",
+    checkedInAt: new Date("2026-12-05T09:05:00+08:00").getTime(),
     checkedInAtFormatted: "09:05 AM",
     isReturner: false,
     derivedIsReturner: false,

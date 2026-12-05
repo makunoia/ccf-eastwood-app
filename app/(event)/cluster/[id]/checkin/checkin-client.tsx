@@ -242,7 +242,11 @@ function buildColumns({
         ]
       : []),
     {
-      accessorKey: "checkedInAtFormatted",
+      id: "checkedInAtFormatted",
+      accessorFn: (row) => row.checkedInAt ?? undefined,
+      sortingFn: "basic",
+      sortDescFirst: false,
+      sortUndefined: "last",
       header: "Checked in at",
       meta: { label: "Checked in at", width: "date" },
       cell: ({ row }) => (
@@ -354,6 +358,7 @@ export function ClusterCheckinClient({
           ? {
               ...person,
               events: person.events.map((e) => ({ ...e, checkedIn: false })),
+              checkedInAt: null,
               checkedInAtFormatted: null,
             }
           : person,

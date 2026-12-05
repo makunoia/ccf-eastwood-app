@@ -278,6 +278,7 @@ export default async function OccurrenceDetailPage({
         subjectId: a.volunteer.id,
         personKey: `member:${a.volunteer.memberId}`,
         name: `${a.volunteer.member.firstName} ${a.volunteer.member.lastName}`.trim() || null,
+        checkedInAt: a.checkedInAt.getTime(),
         checkedInAtFormatted,
         // Volunteers are established — never tagged "New".
         isReturner: true,
@@ -316,6 +317,7 @@ export default async function OccurrenceDetailPage({
       personKey: r.memberId ? `member:${r.memberId}` : r.guestId ? `guest:${r.guestId}` : `registrant:${r.id}`,
       hasSessionRegistration: occurrence.sessionRegistrations.some((sessionRegistration) => sessionRegistration.registrantId === r.id),
       name: getAttendeeName(r),
+      checkedInAt: a.checkedInAt.getTime(),
       checkedInAtFormatted,
       isReturner,
       derivedIsReturner,

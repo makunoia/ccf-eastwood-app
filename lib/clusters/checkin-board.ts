@@ -34,6 +34,8 @@ export type ClusterCheckinPerson = {
   isVolunteer: boolean
   gender: ClusterGender
   events: ClusterCheckinPersonEvent[]
+  /** Earliest arrival as UTC epoch milliseconds, or null before check-in. */
+  checkedInAt: number | null
   /**
    * Their earliest arrival, already formatted on the server. A string rather
    * than a `Date` because the board renders Manila time off UTC-stored

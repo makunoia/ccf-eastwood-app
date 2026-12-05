@@ -16,6 +16,7 @@ beforeAll(() => {
 })
 
 const base = {
+  checkedInAt: new Date("2026-12-05T21:19:00+08:00").getTime(),
   checkedInAtFormatted: "09:19 PM",
   isReturner: true,
   isMember: true,

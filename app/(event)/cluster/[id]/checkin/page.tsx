@@ -113,6 +113,7 @@ export default async function ClusterCheckinPage({
         kind: c.cell!.kind,
         checkedIn: c.cell!.checkedIn,
       })),
+      checkedInAt: earliest?.getTime() ?? null,
       checkedInAtFormatted:
         earliest?.toLocaleTimeString("en-PH", {
           hour: "2-digit",
