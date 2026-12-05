@@ -81,6 +81,8 @@ export type AttendeeRow = {
   personKey?: string
   hasSessionRegistration?: boolean
   name: string | null
+  /** UTC epoch milliseconds; the formatted label is display-only. */
+  checkedInAt: number
   checkedInAtFormatted: string
   isReturner: boolean
   /** The status before any admin override — lets a toggle back clear the override. */
@@ -357,7 +359,10 @@ function buildAttendeeColumns({
       ),
     },
     {
-      accessorKey: "checkedInAtFormatted",
+      id: "checkedInAtFormatted",
+      accessorFn: (row) => row.checkedInAt,
+      sortingFn: "basic",
+      sortDescFirst: false,
       header: "Checked in at",
       meta: { label: "Checked in at", width: "date" },
       cell: ({ row }) => (

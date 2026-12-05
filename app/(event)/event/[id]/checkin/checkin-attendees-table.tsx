@@ -97,7 +97,11 @@ function buildColumns(eventId: string): ColumnDef<Attendee>[] {
       cell: ({ row }) => row.original.groups.map((group) => group.name).join(", ") || "—",
     },
     {
-      accessorKey: "checkedInAtFormatted",
+      // Preserve the saved column id, but sort instants rather than AM/PM text.
+      id: "checkedInAtFormatted",
+      accessorFn: (row) => row.checkedInAt,
+      sortingFn: "basic",
+      sortDescFirst: false,
       header: "Checked in at",
       meta: { label: "Checked in at", width: "date" },
       cell: ({ row }) => (

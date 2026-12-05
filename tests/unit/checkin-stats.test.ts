@@ -37,6 +37,25 @@ function volunteer(
 }
 
 describe("buildCheckinStats", () => {
+  it("retains exact arrival timestamps for registrants and volunteers beside Manila display labels", () => {
+    const registrantArrival = new Date("2026-06-20T01:05:10.123Z")
+    const volunteerArrival = new Date("2026-06-20T05:00:20.456Z")
+    const { rows } = buildCheckinStats(
+      [registrant({ id: "r1", attendedAt: registrantArrival })],
+      [volunteer({ id: "v1", attendedAt: volunteerArrival })],
+      new Set(),
+    )
+
+    expect(rows.find((r) => r.subjectId === "r1")).toMatchObject({
+      checkedInAt: registrantArrival.getTime(),
+      checkedInAtFormatted: "09:05 AM",
+    })
+    expect(rows.find((r) => r.subjectId === "v1")).toMatchObject({
+      checkedInAt: volunteerArrival.getTime(),
+      checkedInAtFormatted: "01:00 PM",
+    })
+  })
+
   it("counts an empty roster as all zeros", () => {
     const stats = buildCheckinStats([], [], new Set())
     expect(stats).toMatchObject({

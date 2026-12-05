@@ -31,6 +31,8 @@ export type CheckinAttendeeRow = {
   kind: "registrant" | "volunteer"
   subjectId: string
   name: string | null
+  /** UTC epoch milliseconds for chronological sorting, independent of the label. */
+  checkedInAt: number
   checkedInAtFormatted: string
   isReturner: boolean
   isMember: boolean
@@ -82,6 +84,7 @@ export function buildCheckinStats(
       kind: "volunteer",
       subjectId: v.id,
       name: `${v.member.firstName} ${v.member.lastName}`.trim() || null,
+      checkedInAt: v.attendedAt.getTime(),
       checkedInAtFormatted: formatCheckedInAt(v.attendedAt),
       // Volunteers are established — never "New".
       isReturner: true,
@@ -101,6 +104,7 @@ export function buildCheckinStats(
         kind: "registrant",
         subjectId: r.id,
         name: registrantName(r),
+        checkedInAt: r.attendedAt.getTime(),
         checkedInAtFormatted: formatCheckedInAt(r.attendedAt),
         // Members and volunteers are established; only first-time guests are New.
         isReturner: isMember || isVolunteer,

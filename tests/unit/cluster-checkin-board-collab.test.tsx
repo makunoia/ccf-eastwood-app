@@ -80,6 +80,7 @@ const person = (
       checkedIn: false,
     },
   ],
+  checkedInAt: null,
   checkedInAtFormatted: null,
   ...overrides,
 })
@@ -123,6 +124,7 @@ describe("collab admin board — undoing a check-in", () => {
         checkedIn: true,
       },
     ],
+    checkedInAt: new Date("2026-12-05T09:14:00+08:00").getTime(),
     checkedInAtFormatted: "09:14 AM",
   })
 

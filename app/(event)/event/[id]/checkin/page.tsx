@@ -1,12 +1,11 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { UserCheck, UserPlus, Users } from "lucide-react"
 import { db } from "@/lib/db"
 import { ministryLabel } from "@/lib/events/ministry-label"
 import { buildCheckinStats } from "@/lib/checkin-stats"
 import { DetailPageHeader } from "@/components/detail-page-header"
-import { StatCard } from "@/components/session-stat-card"
 import { CheckinAttendeesTable } from "./checkin-attendees-table"
+import { CheckinSummary } from "./checkin-summary"
 import { auth } from "@/lib/auth"
 import { canExport, canImport } from "@/lib/permissions"
 
@@ -81,6 +80,7 @@ export default async function CheckinPage({
   const { event, attendedRegistrants, attendedVolunteers, eventVolunteers, registrations, breakoutGroups } = data
   const preRegistered = registrations.filter((r) => r.registrationSource === "PreRegistration")
   const preRegisteredPresent = preRegistered.filter((r) => r.attendedAt !== null).length
+  const walkInsPresent = attendedRegistrants.filter((r) => r.registrationSource === "WalkIn").length
   const groupsByRegistrant = new Map(attendedRegistrants.map((r) => [r.id, r.breakoutGroupMemberships]))
   const sourceByRegistrant = new Map(attendedRegistrants.map((r) => [r.id, r.registrationSource]))
 
@@ -147,31 +147,12 @@ export default async function CheckinPage({
       />
 
       <div className="flex flex-1 flex-col gap-6 p-6">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatCard
-            label="Total"
-            value={stats.totalCount}
-            icon={<Users className="size-4" />}
-            genderBar={{ men: stats.menCount, women: stats.womenCount }}
-          />
-          <StatCard label="New" value={stats.newCount} icon={<UserPlus className="size-4" />} />
-          <StatCard
-            label="Participants"
-            value={stats.participantCount}
-            icon={<Users className="size-4" />}
-          />
-          <StatCard
-            label="Volunteers"
-            value={stats.volunteersPresent}
-            icon={<UserCheck className="size-4" />}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <StatCard label="Pre-registered" value={preRegistered.length} icon={<Users className="size-4" />} />
-          <StatCard label="Checked in" value={preRegisteredPresent} icon={<UserCheck className="size-4" />} />
-          <StatCard label="Not checked in" value={preRegistered.length - preRegisteredPresent} icon={<Users className="size-4" />} />
-        </div>
+        <CheckinSummary
+          stats={stats}
+          walkInsPresent={walkInsPresent}
+          preRegistered={preRegistered.length}
+          preRegisteredPresent={preRegisteredPresent}
+        />
         <CheckinAttendeesTable
           eventId={event.id}
           attendees={attendeeRows}
