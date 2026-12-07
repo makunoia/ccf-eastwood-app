@@ -21,8 +21,8 @@ vi.mock("@/app/(event)/event/[id]/checkin/checkin-attendees-table", () => ({
 
 const arrivedAt = new Date("2026-06-20T02:00:00Z")
 
-function registration(id: string, source: "PreRegistration" | "WalkIn", present = true, guest = false) {
-  const person = { firstName: id, lastName: "Attendee", gender: null }
+function registration(id: string, source: "PreRegistration" | "WalkIn", present = true, guest = false, gender: "Male" | "Female" | null = null) {
+  const person = { firstName: id, lastName: "Attendee", gender }
   return {
     id,
     registrationSource: source,
@@ -38,7 +38,7 @@ function registration(id: string, source: "PreRegistration" | "WalkIn", present 
 
 function expectMetric(group: "Attendance" | "Pre-registration", label: string, value: number) {
   const region = screen.getByRole("region", { name: group })
-  const metric = within(region).getByText(label).closest("div")!
+  const metric = within(region).getByText(label).closest('[data-slot="stat-card"]') as HTMLElement
   expect(within(metric).getByText(value.toLocaleString())).toBeTruthy()
 }
 
@@ -61,8 +61,8 @@ afterEach(cleanup)
 describe("One-time check-in dashboard", () => {
   it("shows walk-ins beside unambiguous total and pre-registration counts", async () => {
     const registrations = [
-      ...Array.from({ length: 180 }, (_, i) => registration(`pre-${i}`, "PreRegistration", i < 121, i < 42)),
-      ...Array.from({ length: 31 }, (_, i) => registration(`walk-${i}`, "WalkIn")),
+      ...Array.from({ length: 180 }, (_, i) => registration(`pre-${i}`, "PreRegistration", i < 121, i < 42, i < 54 ? "Male" : "Female")),
+      ...Array.from({ length: 31 }, (_, i) => registration(`walk-${i}`, "WalkIn", true, false, "Female")),
       // A walk-in registration without attendance must not inflate arrivals.
       registration("walk-absent", "WalkIn", false),
     ]
@@ -79,10 +79,13 @@ describe("One-time check-in dashboard", () => {
     expectMetric("Attendance", "Volunteers", 0)
     expectMetric("Pre-registration", "Registered", 180)
     expectMetric("Pre-registration", "Checked in", 121)
-    expectMetric("Pre-registration", "Not checked in", 59)
-    const subsets = screen.getByRole("heading", { name: "Included in attendance" }).parentElement!
-    expect(within(subsets).getByText("Walk-ins")).toBeTruthy()
-    expect(within(subsets).getByText("New guests")).toBeTruthy()
+    expectMetric("Pre-registration", "Awaiting", 59)
+    expect(screen.getByText("Not checked in")).toBeTruthy()
+    const attendance = screen.getByRole("region", { name: "Attendance" })
+    expect(attendance.querySelectorAll('[data-slot="stat-card"]')).toHaveLength(5)
+    expect(within(attendance).getAllByText("Included in total")).toHaveLength(2)
+    expect(within(attendance).getByRole("img", { name: "Gender breakdown: 54 men, 98 women" })).toBeTruthy()
+    expect(screen.getByRole("region", { name: "Pre-registration" }).querySelectorAll('[data-slot="stat-card"]')).toHaveLength(3)
     expect(screen.getByText("Registered before arrival. Excludes walk-ins.")).toBeTruthy()
     expect(screen.queryByText("Pre-registered checked in")).toBeNull()
     expect(screen.queryByText("Pre-registered not checked in")).toBeNull()
@@ -104,7 +107,7 @@ describe("One-time check-in dashboard", () => {
     expectMetric("Attendance", "Volunteers", 1)
     expectMetric("Attendance", "Walk-ins", 0)
     expectMetric("Pre-registration", "Checked in", 0)
-    expect(screen.getByText("0 men · 1 woman")).toBeTruthy()
+    expect(screen.getByRole("img", { name: "Gender breakdown: 0 men, 1 woman" })).toBeTruthy()
   })
 
   it("keeps the walk-in count visible when nobody has checked in", async () => {
@@ -113,6 +116,7 @@ describe("One-time check-in dashboard", () => {
     expectMetric("Attendance", "Checked in", 0)
     expectMetric("Attendance", "Walk-ins", 0)
     expectMetric("Pre-registration", "Registered", 0)
-    expectMetric("Pre-registration", "Not checked in", 0)
+    expectMetric("Pre-registration", "Awaiting", 0)
+    expect(screen.queryByRole("img", { name: /Gender breakdown/ })).toBeNull()
   })
 })
