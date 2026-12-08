@@ -1,6 +1,9 @@
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
+import { UserCheck, UserPlus, Users } from "lucide-react"
+import { StatCard } from "@/components/session-stat-card"
 import type { CheckinStats } from "@/lib/checkin-stats"
-import { plural } from "@/lib/format/plural"
+import { cn } from "@/lib/utils"
+
+const attachedCardsClassName = "grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-card [&>div]:px-3 sm:[&>div]:px-5 max-[360px]:[&>div>div>span]:hidden [&>div:first-child]:col-span-2 xl:[&>div:first-child]:col-span-1"
 
 type CheckinSummaryProps = {
   stats: Pick<CheckinStats, "totalCount" | "participantCount" | "volunteersPresent" | "newCount" | "menCount" | "womenCount">
@@ -16,75 +19,69 @@ export function CheckinSummary({
   preRegisteredPresent,
 }: CheckinSummaryProps) {
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <section aria-labelledby="attendance-heading" className="min-w-0">
-        <Card className="h-full gap-5 py-5">
-          <CardHeader className="px-5">
-            <h2 id="attendance-heading" className="text-base font-semibold">Attendance</h2>
-          </CardHeader>
-          <CardContent className="px-5">
-            <dl className="grid grid-cols-2 items-baseline gap-x-6 gap-y-4 sm:grid-cols-[1.2fr_1fr_1fr]">
-              <div className="col-span-2 space-y-1 sm:col-span-1">
-                <dt className="text-sm text-muted-foreground">Checked in</dt>
-                <dd className="text-3xl font-semibold tracking-tight tabular-nums">{stats.totalCount.toLocaleString()}</dd>
-              </div>
-              {[
-                { label: "Participants", value: stats.participantCount },
-                { label: "Volunteers", value: stats.volunteersPresent },
-              ].map(({ label, value }) => (
-                <div key={label} className="space-y-1">
-                  <dt className="text-sm text-muted-foreground">{label}</dt>
-                  <dd className="text-xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
-                </div>
-              ))}
-            </dl>
-            {stats.menCount + stats.womenCount > 0 && (
-              <p className="mt-3 text-xs text-muted-foreground">
-                {plural(stats.menCount, "man", "men")} · {plural(stats.womenCount, "woman", "women")}
-              </p>
-            )}
-          </CardContent>
-          <CardFooter className="mt-auto flex-col items-stretch gap-3 border-t px-5 [.border-t]:pt-4">
-            <h3 id="attendance-subsets-heading" className="text-xs text-muted-foreground">Included in attendance</h3>
-            <dl aria-labelledby="attendance-subsets-heading" className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-              {[
-                { label: "Walk-ins", value: walkInsPresent },
-                { label: "New guests", value: stats.newCount },
-              ].map(({ label, value }) => (
-                <div key={label} className="flex items-baseline justify-between gap-3">
-                  <dt className="text-sm">{label}</dt>
-                  <dd className="text-lg font-semibold tabular-nums">{value.toLocaleString()}</dd>
-                </div>
-              ))}
-            </dl>
-          </CardFooter>
-        </Card>
+    <div className="space-y-6">
+      <section aria-labelledby="attendance-heading" className="space-y-3">
+        <div>
+          <h2 id="attendance-heading" className="text-base font-semibold">Attendance</h2>
+          <p className="text-sm text-muted-foreground">All checked-in people</p>
+        </div>
+        {/* Each metric keeps its own card surface. One-pixel gutters make shared
+            edges, and the group's outline clips only the outside corners. */}
+        <div className={cn(attachedCardsClassName, "xl:grid-cols-5")}>
+          <StatCard
+            label="Checked in"
+            value={stats.totalCount.toLocaleString()}
+            icon={<UserCheck className="size-4" />}
+            genderBar={{ men: stats.menCount, women: stats.womenCount }}
+          />
+          <StatCard
+            label="Participants"
+            value={stats.participantCount.toLocaleString()}
+            icon={<Users className="size-4" />}
+          />
+          <StatCard
+            label="Volunteers"
+            value={stats.volunteersPresent.toLocaleString()}
+            icon={<UserCheck className="size-4" />}
+          />
+          <StatCard
+            label="New guests"
+            value={stats.newCount.toLocaleString()}
+            caption="Included in total"
+            icon={<UserPlus className="size-4" />}
+          />
+          <StatCard
+            label="Walk-ins"
+            value={walkInsPresent.toLocaleString()}
+            caption="Included in total"
+            icon={<UserPlus className="size-4" />}
+          />
+        </div>
       </section>
 
-      <section aria-labelledby="pre-registration-heading" className="min-w-0">
-        <Card className="h-full gap-5 py-5">
-          <CardHeader className="px-5">
-            <h2 id="pre-registration-heading" className="text-base font-semibold">Pre-registration</h2>
-            <p className="text-xs text-muted-foreground">Registered before arrival. Excludes walk-ins.</p>
-          </CardHeader>
-          <CardContent className="px-5">
-            <dl className="space-y-4">
-              <div className="flex items-baseline justify-between gap-3 border-b pb-4">
-                <dt className="text-sm text-muted-foreground">Registered</dt>
-                <dd className="text-xl font-semibold tabular-nums">{preRegistered.toLocaleString()}</dd>
-              </div>
-              {[
-                { label: "Checked in", value: preRegisteredPresent },
-                { label: "Not checked in", value: preRegistered - preRegisteredPresent },
-              ].map(({ label, value }) => (
-                <div key={label} className="flex items-baseline justify-between gap-3">
-                  <dt className="text-sm text-muted-foreground">{label}</dt>
-                  <dd className="text-xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
-                </div>
-              ))}
-            </dl>
-          </CardContent>
-        </Card>
+      <section aria-labelledby="pre-registration-heading" className="space-y-3">
+        <div>
+          <h2 id="pre-registration-heading" className="text-base font-semibold">Pre-registration</h2>
+          <p className="text-sm text-muted-foreground">Registered before arrival. Excludes walk-ins.</p>
+        </div>
+        <div className={cn(attachedCardsClassName, "xl:grid-cols-3")}>
+          <StatCard
+            label="Registered"
+            value={preRegistered.toLocaleString()}
+            icon={<Users className="size-4" />}
+          />
+          <StatCard
+            label="Checked in"
+            value={preRegisteredPresent.toLocaleString()}
+            icon={<UserCheck className="size-4" />}
+          />
+          <StatCard
+            label="Awaiting"
+            value={(preRegistered - preRegisteredPresent).toLocaleString()}
+            caption="Not checked in"
+            icon={<Users className="size-4" />}
+          />
+        </div>
       </section>
     </div>
   )

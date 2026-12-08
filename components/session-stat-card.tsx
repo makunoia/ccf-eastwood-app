@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { plural } from "@/lib/format/plural"
 import {
   Tooltip,
   TooltipContent,
@@ -30,7 +31,7 @@ export function StatCard({
     // `h-full` so a row of tiles squares up on the tallest one — captions wrap
     // to different line counts, and without it every border sits at its own
     // height.
-    <div className="relative flex h-full flex-col gap-3 overflow-hidden rounded-lg border px-5 py-5">
+    <div data-slot="stat-card" className="relative flex h-full flex-col gap-3 overflow-hidden rounded-lg border px-5 py-5">
       <div className="flex items-center justify-between">
         <p className="text-[11px] font-semibold tracking-[0.15em] uppercase text-muted-foreground">
           {label}
@@ -72,7 +73,11 @@ export function StatCard({
       )}
       {genderBar && genderTotal > 0 && (
         <TooltipProvider>
-          <div className="absolute bottom-0 left-0 right-0 flex h-1">
+          <div
+            role="img"
+            aria-label={`Gender breakdown: ${plural(genderBar.men, "man", "men")}, ${plural(genderBar.women, "woman", "women")}`}
+            className="absolute bottom-0 left-0 right-0 flex h-1"
+          >
             {genderBar.men > 0 && (
               <Tooltip>
                 <TooltipTrigger asChild>
